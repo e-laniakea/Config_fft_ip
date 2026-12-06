@@ -11,11 +11,11 @@
 
 ## Key Features
 
-- **Flexible Geometry**: $N = 2^{\text{N\_LOG2}} \in \{128, 256, 512, 1024, 2048\}$ points and $P = 2^{\text{P\_LOG2}} \in \{1, 2, 4, 8\}$ parallel lanes/clock.
+- **Flexible Geometry**: `N = 2^N_LOG2` (`128, 256, 512, 1024, 2048` points) and `P = 2^P_LOG2` (`1, 2, 4, 8` parallel lanes/clock).
 - **Dual Twiddle Backends**:
   - `TW_ARCH = 0`: Pipelined CORDIC (`fft_ssr_cordic`, **0 DSPs**, 0 BRAM twiddle ROMs) with 24-bit CSD gain compensation and exact trivial-angle bypass.
   - `TW_ARCH = 1`: Quarter-wave ROM + DSP48 complex multiplier (`fft_ssr_cmult`) with quadrant pre-rotation and convergent rounding.
-- **High Arithmetic Fidelity**: Unscaled overflow-free growth (`W_IN` $\to$ `W_IN + 1 + N_LOG2`), `W_FRAC` fractional guard bits, 24-bit CSD $1/\sqrt{2}$ in `fft_ssr_bs8`, and unbiased convergent rounding (`fft_ssr_round`), achieving **>101 dB SQNR** across multi-tone, chirp, and noise stimuli (**~15 dB** above Xilinx XFFT v9.1 and **~28 dB** above MATLAB HDL Coder at $N=128$).
+- **High Arithmetic Fidelity**: Unscaled overflow-free growth (`W_IN` → `W_IN + 1 + N_LOG2`), `W_FRAC` fractional guard bits, 24-bit CSD `1/√2` in `fft_ssr_bs8`, and unbiased convergent rounding (`fft_ssr_round`), achieving **>101 dB SQNR** across multi-tone, chirp, and noise stimuli (**~15 dB** above Xilinx XFFT v9.1 and **~28 dB** above MATLAB HDL Coder at `N = 128`).
 - **Standard AXI4-Stream & Native Interfaces**:
   - `fft_ssr_axis_top`: Full `s_axis_*` / `m_axis_*` handshakes (`tvalid`, `tready`, `tlast`, `tuser` per-frame FFT/IFFT), supporting upstream bubbles, arbitrary inter-frame gaps, downstream backpressure, and zero-bubble back-to-back mixed FFT/IFFT frames.
   - `fft_ssr_top`: Low-overhead native interface with `ce`, `sop`/`sop_ready`, `busy`, `first_out`, `last_out`, `valid_out`, `fft_ifft_out`, and optional `OUT_REORDER = 0` bypass.
@@ -74,19 +74,19 @@ Config_fft_ip/
 
 | Parameter | Default | Range | Description |
 |---|---:|---|---|
-| `N_LOG2` | `11` | `7..11` | Transform length $N = 2^{\text{N\_LOG2}}$ ($128 \dots 2048$) |
-| `P_LOG2` | `3` | `0..3` | Parallel lanes $P = 2^{\text{P\_LOG2}}$ ($1, 2, 4, 8$ samples/clock) |
+| `N_LOG2` | `11` | `7..11` | Transform length `N = 2^N_LOG2` (`128 .. 2048`) |
+| `P_LOG2` | `3` | `0..3` | Parallel lanes `P = 2^P_LOG2` (`1, 2, 4, 8` samples/clock) |
 | `W_IN` | `14` | `8..24` | Signed input I/Q width; output width is `WO = W_IN + 1 + N_LOG2` |
 | `ITER` | `22` | `8..24` | CORDIC micro-rotation stages (`TW_ARCH = 0`) |
 | `W_FRAC` | `5` | `0..8` | Intermediate fractional guard bits |
 | `TW_ARCH` | `0` | `0, 1` | `0` = CORDIC (LUT-only, 0 DSP), `1` = quarter-wave ROM + DSP48 |
 | `TW_W` | `25` | `8..25` | Twiddle coefficient width when `TW_ARCH = 1` |
-| `BAW` | `7` | integer | Memories with $\ge 2^{\text{BAW}}$ rows infer Block RAM (`BRAM`), else LUT-RAM |
+| `BAW` | `7` | integer | Memories with ≥ `2^BAW` rows infer Block RAM (`BRAM`), else LUT-RAM |
 | `OUT_REORDER` | `1` | `0, 1` | `1` = natural-order output buffer, `0` = bypass reorder (native order) |
 
 ### AXI4-Stream Lane Packing (`fft_ssr_axis_top`)
-- **Input (`s_axis_tdata`)**: `[2*W_IN*P-1:0]`, lane $l$ at `[2*W_IN*l +: 2*W_IN]` = `{x_im[l], x_re[l]}`. `s_axis_tuser` (`0` = FFT, `1` = IFFT) is sampled per frame on beat 0 and propagated to `m_axis_tuser`.
-- **Output (`m_axis_tdata`)**: `[2*WO*P-1:0]`, lane $l$ at `[2*WO*l +: 2*WO]` = `{y_im[l], y_re[l]}`.
+- **Input (`s_axis_tdata`)**: `[2*W_IN*P-1:0]`, lane `l` at `[2*W_IN*l +: 2*W_IN]` = `{x_im[l], x_re[l]}`. `s_axis_tuser` (`0` = FFT, `1` = IFFT) is sampled per frame on beat 0 and propagated to `m_axis_tuser`.
+- **Output (`m_axis_tdata`)**: `[2*WO*P-1:0]`, lane `l` at `[2*WO*l +: 2*WO]` = `{y_im[l], y_re[l]}`.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full architecture review, bug fixes, and `P = 1` vs `P >= 2` trade-off analysis.
 
@@ -131,7 +131,7 @@ Synthesized out-of-context in **Vivado 2022.2** targeting `xc7a35tcpg236-1` with
   - `N=128, P=1, TW_ARCH=0`: 14 frames passed, `UVM_ERROR : 0`, **100.00%** functional coverage, worst finite SQNR `101.29 dB`, worst peak error `1.140 LSB` (includes back-to-back mixed FFT/IFFT, upstream bubbles, downstream backpressure, and mid-flight synchronous reset recovery).
   - `N=128, P=1, TW_ARCH=1`: 14 frames passed, `UVM_ERROR : 0`, **100.00%** functional coverage.
   - `N=256, P=4, TW_ARCH=0`: 14 frames passed, `UVM_ERROR : 0`, **100.00%** functional coverage, worst finite SQNR `104.40 dB`, worst peak error `2.000 LSB`.
-- **47-Configuration Parameter Sweep (`results/sweep_summary.txt`)**: All 47 parameter combinations across $N \in \{128, 256, 512, 1024, 2048\}$, $P \in \{1, 2, 4, 8\}$, `TW_ARCH` $\in \{0, 1\}$, and `OUT_REORDER` $\in \{0, 1\}$ passed back-to-back mixed FFT/IFFT checks with exact declared `LATENCY`.
+- **47-Configuration Parameter Sweep (`results/sweep_summary.txt`)**: All 47 parameter combinations across `N` ∈ {128, 256, 512, 1024, 2048}, `P` ∈ {1, 2, 4, 8}, `TW_ARCH` ∈ {0, 1}, and `OUT_REORDER` ∈ {0, 1} passed back-to-back mixed FFT/IFFT checks with exact declared `LATENCY`.
 
 ---
 

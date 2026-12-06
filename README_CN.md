@@ -11,11 +11,11 @@
 
 ## 核心特性
 
-- **灵活参数配置**：点数 $N = 2^{\text{N\_LOG2}} \in \{128, 256, 512, 1024, 2048\}$，每拍并行路数 $P = 2^{\text{P\_LOG2}} \in \{1, 2, 4, 8\}$。
+- **灵活参数配置**：点数 `N = 2^N_LOG2`（`128, 256, 512, 1024, 2048`），每拍并行路数 `P = 2^P_LOG2`（`1, 2, 4, 8`）。
 - **双旋转因子架构可选**：
   - `TW_ARCH = 0`：流水线 CORDIC（`fft_ssr_cordic`，**0 DSP、0 旋转因子 ROM**），带 24 位 CSD 增益补偿与象限/零残差精确旁路。
   - `TW_ARCH = 1`：四分之一周期查找表 + DSP48 复数乘法器（`fft_ssr_cmult`），支持象限预旋转与无偏收敛舍入（奇进偶舍）。
-- **超高数值精度**：无缩放防溢出字长增长（`W_IN` $\to$ `W_IN + 1 + N_LOG2`），中间级保留 `W_FRAC` 位小数保护位，`fft_ssr_bs8` 内置 24 位 CSD $1/\sqrt{2}$ 乘法器，末级使用 `fft_ssr_round` 收敛舍入；128 点多音、线性调频（Chirp）与随机噪声输入下 SQNR 达 **101–112 dB**（比 Xilinx XFFT v9.1 高约 **15 dB**，比 MATLAB HDL Coder 高约 **28 dB**）。
+- **超高数值精度**：无缩放防溢出字长增长（`W_IN` → `W_IN + 1 + N_LOG2`），中间级保留 `W_FRAC` 位小数保护位，`fft_ssr_bs8` 内置 24 位 CSD `1/√2` 乘法器，末级使用 `fft_ssr_round` 收敛舍入；128 点多音、线性调频（Chirp）与随机噪声输入下 SQNR 达 **101–112 dB**（比 Xilinx XFFT v9.1 高约 **15 dB**，比 MATLAB HDL Coder 高约 **28 dB**）。
 - **标准 AXI4-Stream 与原生双顶层**：
   - `fft_ssr_axis_top`：完整 `s_axis_*` / `m_axis_*` 握手机制，支持上游任意帧间空隙与帧内气泡、下游 `tready` 反压，以及通过 `s_axis_tuser` / `m_axis_tuser` 实现背靠背零气泡混合 FFT/IFFT。
   - `fft_ssr_top`：轻量级原生接口，暴露 `ce`、`sop`/`sop_ready`、`busy`、`first_out`、`last_out`、`valid_out`、`fft_ifft_out`，并支持 `OUT_REORDER = 0` 旁路输出重排缓存以节省 BRAM 与延迟。
@@ -74,19 +74,19 @@ Config_fft_ip/
 
 | 参数 | 默认值 | 取值范围 | 说明 |
 |---|---:|---|---|
-| `N_LOG2` | `11` | `7..11` | 变换点数 $N = 2^{\text{N\_LOG2}}$（$128 \dots 2048$） |
-| `P_LOG2` | `3` | `0..3` | 每拍并行路数 $P = 2^{\text{P\_LOG2}}$（$1, 2, 4, 8$） |
+| `N_LOG2` | `11` | `7..11` | 变换点数 `N = 2^N_LOG2`（`128 .. 2048`） |
+| `P_LOG2` | `3` | `0..3` | 每拍并行路数 `P = 2^P_LOG2`（`1, 2, 4, 8`） |
 | `W_IN` | `14` | `8..24` | 有符号输入 I/Q 位宽；输出位宽为 `WO = W_IN + 1 + N_LOG2` |
 | `ITER` | `22` | `8..24` | CORDIC 微旋转迭代级数（`TW_ARCH = 0`） |
 | `W_FRAC` | `5` | `0..8` | 中间级小数保护位宽 |
 | `TW_ARCH` | `0` | `0, 1` | `0` = CORDIC（纯 LUT，0 DSP），`1` = 四分之一波 ROM + DSP48 |
 | `TW_W` | `25` | `8..25` | `TW_ARCH = 1` 时的旋转因子位宽 |
-| `BAW` | `7` | 整数 | 行数 $\ge 2^{\text{BAW}}$ 时推断 Block RAM，否则使用 LUT-RAM |
+| `BAW` | `7` | 整数 | 行数 ≥ `2^BAW` 时推断 Block RAM，否则使用 LUT-RAM |
 | `OUT_REORDER` | `1` | `0, 1` | `1` = 自然序输出重排缓存，`0` = 旁路重排（原生顺序输出） |
 
 ### AXI4-Stream 通道打包规范（`fft_ssr_axis_top`）
-- **输入（`s_axis_tdata`）**：`[2*W_IN*P-1:0]`，第 $l$ 路位于 `[2*W_IN*l +: 2*W_IN]` = `{x_im[l], x_re[l]}`。`s_axis_tuser`（`0` = FFT，`1` = IFFT）在每帧第 0 拍锁存并随流水线传递至 `m_axis_tuser`。
-- **输出（`m_axis_tdata`）**：`[2*WO*P-1:0]`，第 $l$ 路位于 `[2*WO*l +: 2*WO]` = `{y_im[l], y_re[l]}`。
+- **输入（`s_axis_tdata`）**：`[2*W_IN*P-1:0]`，第 `l` 路位于 `[2*W_IN*l +: 2*W_IN]` = `{x_im[l], x_re[l]}`。`s_axis_tuser`（`0` = FFT，`1` = IFFT）在每帧第 0 拍锁存并随流水线传递至 `m_axis_tuser`。
+- **输出（`m_axis_tdata`）**：`[2*WO*P-1:0]`，第 `l` 路位于 `[2*WO*l +: 2*WO]` = `{y_im[l], y_re[l]}`。
 
 详细架构评审、修复细节与单路/多路资源权衡请参阅 [docs/ARCHITECTURE_CN.md](docs/ARCHITECTURE_CN.md)。
 
@@ -131,7 +131,7 @@ Config_fft_ip/
   - `N=128, P=1, TW_ARCH=0`：14 帧全部通过，`UVM_ERROR : 0`，功能覆盖率 **100.00%**，最差有限 SQNR `101.29 dB`，峰值误差 `1.140 LSB`（覆盖背靠背混合 FFT/IFFT、上游气泡、下游反压及在途同步复位恢复）。
   - `N=128, P=1, TW_ARCH=1`：14 帧全部通过，`UVM_ERROR : 0`，功能覆盖率 **100.00%**。
   - `N=256, P=4, TW_ARCH=0`：14 帧全部通过，`UVM_ERROR : 0`，功能覆盖率 **100.00%**，最差有限 SQNR `104.40 dB`，峰值误差 `2.000 LSB`。
-- **47 组参数扫描（`results/sweep_summary.txt`）**：覆盖 $N \in \{128, 256, 512, 1024, 2048\}$、$P \in \{1, 2, 4, 8\}$、`TW_ARCH` $\in \{0, 1\}$、`OUT_REORDER` $\in \{0, 1\}$ 以及背靠背混合 FFT/IFFT，47 组全部精确匹配声明 `LATENCY` 并通过验证。
+- **47 组参数扫描（`results/sweep_summary.txt`）**：覆盖 `N` ∈ {128, 256, 512, 1024, 2048}、`P` ∈ {1, 2, 4, 8}、`TW_ARCH` ∈ {0, 1}、`OUT_REORDER` ∈ {0, 1} 以及背靠背混合 FFT/IFFT，47 组全部精确匹配声明 `LATENCY` 并通过验证。
 
 ---
 
