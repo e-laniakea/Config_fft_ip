@@ -1,0 +1,8 @@
+/build/
+/.Xil/
+/work/
+/transcript
+/*.wlf
+/*.jou
+/*.log
+__pycache__/
