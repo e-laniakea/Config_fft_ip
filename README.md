@@ -18,6 +18,7 @@
 - **High Arithmetic Fidelity**: Unscaled overflow-free growth (`W_IN` → `W_IN + 1 + N_LOG2`), `W_FRAC` fractional guard bits, 24-bit CSD `1/√2` in `fft_ssr_bs8`, and unbiased convergent rounding (`fft_ssr_round`), achieving **>101 dB SQNR** across multi-tone, chirp, and noise stimuli (**~15 dB** above Xilinx XFFT v9.1 and **~28 dB** above MATLAB HDL Coder at `N = 128`).
 - **Standard AXI4-Stream & Native Interfaces**:
   - `fft_ssr_axis_top`: Full `s_axis_*` / `m_axis_*` handshakes (`tvalid`, `tready`, `tlast`, `tuser` per-frame FFT/IFFT), supporting upstream bubbles, arbitrary inter-frame gaps, downstream backpressure, and zero-bubble back-to-back mixed FFT/IFFT frames.
+    Frames always contain `N/P` accepted transfers. The trailing output port `frame_error` flags each accepted early or missing input TLAST on the following cycle; it never drops data or resynchronizes. Leave it unconnected if unused (prefer named ports). Output TLAST is generated from the fixed frame length. A mid-frame input gap freezes the shared core and can delay older frames; an independent drain deadline requires system-level buffering. `P=1` uses a two-lane gearbox, not an area-minimal serial FFT.
   - `fft_ssr_top`: Low-overhead native interface with `ce`, `sop`/`sop_ready`, `busy`, `first_out`, `last_out`, `valid_out`, `fft_ifft_out`, and optional `OUT_REORDER = 0` bypass.
 
 ---

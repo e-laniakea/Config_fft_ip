@@ -44,8 +44,10 @@ if ($Simulator -eq 'modelsim') {
     if (!(Test-Path $lib)) { vlib $lib }
     vlog -work $lib '+incdir+rtl/include' $rtl | Out-Null
     if ($LASTEXITCODE) { throw 'RTL compile failed' }
-    vlog -sv -work $lib '+incdir+rtl/include' tb/sweep/sweep_tb.sv | Out-Null
+    vlog -sv -work $lib '+incdir+rtl/include' tb/sweep/sweep_tb.sv tb/sweep/frame_error_tb.sv | Out-Null
     if ($LASTEXITCODE) { throw 'sweep_tb compile failed' }
+    $diag = vsim -c -lib $lib frame_error_tb -do 'run -all; quit -f'
+    if ($LASTEXITCODE -or !($diag -match 'PASS TLAST accepted-beat diagnostic')) { throw ($diag -join "`n") }
 
     foreach ($c in $cases) {
         $nl, $pl, $arch, $reo = $c

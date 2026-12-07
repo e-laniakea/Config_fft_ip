@@ -40,7 +40,8 @@ module fft_ssr_axis_top #(
     output wire                                       m_axis_tuser,   // pipelined fft_ifft
     output wire                                       m_axis_tvalid,
     input  wire                                       m_axis_tready,
-    output wire                                       m_axis_tlast
+    output wire                                       m_axis_tlast,
+    output reg                                        frame_error // registered TLAST mismatch; diagnostic only
 );
     `include "fft_ssr_plan.vh"
 
@@ -84,6 +85,19 @@ module fft_ssr_axis_top #(
 
     assign s_axis_tready = in_frame ? (!buf_valid || !out_stall) : (!buf_valid);
     wire s_fire          = s_axis_tvalid && s_axis_tready;
+
+    // Count accepted transfers, independently of core stalls and input staging.
+    // Natural wrap at N/P; a malformed TLAST must never reframe the transform.
+    reg [CW_TOP-1:0] accepted_index;
+    always @(posedge clk) begin
+        if (rst) begin
+            accepted_index <= 0;
+            frame_error <= 1'b0;
+        end else begin
+            frame_error <= s_fire && (s_axis_tlast != (&accepted_index));
+            if (s_fire) accepted_index <= accepted_index + 1'b1;
+        end
+    end
 
     wire core_sop = (!in_frame && buf_valid && core_sop_ready && !out_stall)
                  || (last_beat && buf_valid && !out_stall && s_axis_tvalid);

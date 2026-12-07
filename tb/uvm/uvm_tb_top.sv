@@ -25,6 +25,9 @@ module uvm_tb_top #(
 
     wire [2*W_IN*P-1:0] dut_s_tdata = vif.s_axis_tdata[2*W_IN*P-1:0];
     wire [2*WO*P-1:0]   dut_m_tdata;
+    wire                frame_error;
+    always @(posedge clk)
+        if (!vif.rst && frame_error) $fatal(1, "AXIS_ASSERT: unexpected input TLAST");
 
     localparam int MAX_M_BITS = 2 * 36 * 8;
     generate
@@ -53,7 +56,8 @@ module uvm_tb_top #(
         .m_axis_tuser  (vif.m_axis_tuser),
         .m_axis_tvalid (vif.m_axis_tvalid),
         .m_axis_tready (vif.m_axis_tready),
-        .m_axis_tlast  (vif.m_axis_tlast)
+        .m_axis_tlast  (vif.m_axis_tlast),
+        .frame_error   (frame_error)
     );
 
     initial begin

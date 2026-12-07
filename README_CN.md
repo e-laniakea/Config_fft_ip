@@ -18,6 +18,7 @@
 - **超高数值精度**：无缩放防溢出字长增长（`W_IN` → `W_IN + 1 + N_LOG2`），中间级保留 `W_FRAC` 位小数保护位，`fft_ssr_bs8` 内置 24 位 CSD `1/√2` 乘法器，末级使用 `fft_ssr_round` 收敛舍入；128 点多音、线性调频（Chirp）与随机噪声输入下 SQNR 达 **101–112 dB**（比 Xilinx XFFT v9.1 高约 **15 dB**，比 MATLAB HDL Coder 高约 **28 dB**）。
 - **标准 AXI4-Stream 与原生双顶层**：
   - `fft_ssr_axis_top`：完整 `s_axis_*` / `m_axis_*` 握手机制，支持上游任意帧间空隙与帧内气泡、下游 `tready` 反压，以及通过 `s_axis_tuser` / `m_axis_tuser` 实现背靠背零气泡混合 FFT/IFFT。
+    每帧固定为 `N/P` 个实际握手拍。输入 TLAST 提前或缺失时，新增末尾输出 `frame_error` 在握手后的周期置位；不丢数据、不重新分帧，输出 TLAST 仍按定长产生。不使用诊断时可不连接（建议按名称连接端口）。帧中断流会冻结共享内核，也可能延迟前帧排空；独立排空期限需系统级缓冲。`P=1` 复用双通道内核，不是最小面积的串行 FFT。
   - `fft_ssr_top`：轻量级原生接口，暴露 `ce`、`sop`/`sop_ready`、`busy`、`first_out`、`last_out`、`valid_out`、`fft_ifft_out`，并支持 `OUT_REORDER = 0` 旁路输出重排缓存以节省 BRAM 与延迟。
 
 ---
