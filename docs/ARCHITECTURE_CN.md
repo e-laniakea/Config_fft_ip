@@ -26,6 +26,7 @@
 针对初版 RTL 的架构及工程集成评审，共识别并修复了以下 6 项关键问题：
 
 1. **缺少标准 AXI4-Stream 接口与反压支持（新增 `rtl/fft_ssr_axis_top.v`）**
+   - 每帧固定 `N/P` 次实际握手。输入 TLAST 提前或缺失时，`frame_error` 在握手后一个周期置位，不丢弃数据，也不改变帧边界。
    - *原问题*：`fft_ssr_top` 仅提供裸 `sop` 脉冲接口，不支持 `tready` 反压、帧内气泡（`tvalid` 拉低）及 `tuser` 帧标签。
    - *修改*：新增标准 `fft_ssr_axis_top` 封装，提供完整 `s_axis_*` / `m_axis_*` 握手信号（`tdata`、`tvalid`、`tready`、`tlast`、`tuser`），通过 1-beat 输入缓存 + 1-beat 输出保持寄存器 + `ce` 停顿传播，实现了无组合环路的 `tready` 控制，全面支持上游任意间隙/气泡与下游任意反压。
 

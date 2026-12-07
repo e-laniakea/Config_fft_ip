@@ -26,6 +26,7 @@ Every module includes `fft_ssr_plan.vh` to derive the identical stage decomposit
 A thorough RTL and system-integration audit identified several architectural limitations in the initial release. All of the following have been fixed and verified:
 
 1. **Missing AXI4-Stream Standard Interface (`rtl/fft_ssr_axis_top.v`)**
+   - Each frame is `N/P` accepted transfers. An early or missing TLAST pulses `frame_error` on the following cycle; it neither discards data nor changes frame boundaries.
    - *Before*: `fft_ssr_top` only offered a raw pulse-driven `sop` interface with no `tready` backpressure, no mid-frame bubble tolerance, and no `tuser` tagging.
    - *After*: Added `fft_ssr_axis_top` with full `s_axis_*` and `m_axis_*` handshakes (`tdata`, `tvalid`, `tready`, `tlast`, `tuser`), a 1-beat input staging buffer, a 1-beat output holding register, and clock-enable (`ce`) stall propagation—achieving zero combinational loops on `tready` and full tolerance to arbitrary upstream gaps/bubbles and downstream backpressure.
 

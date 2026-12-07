@@ -1,5 +1,7 @@
 /build/
 /.Xil/
+/.gen/
+/.srcs/
 /work/
 /transcript
 /*.wlf

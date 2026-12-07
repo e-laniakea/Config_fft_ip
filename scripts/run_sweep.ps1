@@ -46,8 +46,10 @@ if ($Simulator -eq 'modelsim') {
     if ($LASTEXITCODE) { throw 'RTL compile failed' }
     vlog -sv -work $lib '+incdir+rtl/include' tb/sweep/sweep_tb.sv tb/sweep/frame_error_tb.sv | Out-Null
     if ($LASTEXITCODE) { throw 'sweep_tb compile failed' }
-    $diag = vsim -c -lib $lib frame_error_tb -do 'run -all; quit -f'
-    if ($LASTEXITCODE -or !($diag -match 'PASS TLAST accepted-beat diagnostic')) { throw ($diag -join "`n") }
+    foreach ($pl in 0,1) {
+        $diag = vsim -c -lib $lib frame_error_tb "-gPL=$pl" -do 'run -all; quit -f'
+        if ($LASTEXITCODE -or !($diag -match 'PASS TLAST accepted-beat diagnostic')) { throw ($diag -join "`n") }
+    }
 
     foreach ($c in $cases) {
         $nl, $pl, $arch, $reo = $c
@@ -68,6 +70,12 @@ if ($Simulator -eq 'modelsim') {
         } else {
             throw "iverilog not found"
         }
+    }
+    foreach ($pl in 0,1) {
+        iverilog -g2012 -Irtl/include -s frame_error_tb "-Pframe_error_tb.PL=$pl" -o build/frame_error.vvp tb/sweep/frame_error_tb.sv $rtl
+        if ($LASTEXITCODE) { throw 'frame_error_tb compile failed' }
+        $diag = vvp build/frame_error.vvp
+        if ($LASTEXITCODE -or !($diag -match 'PASS TLAST accepted-beat diagnostic')) { throw ($diag -join "`n") }
     }
     foreach ($c in $cases) {
         $nl, $pl, $arch, $reo = $c

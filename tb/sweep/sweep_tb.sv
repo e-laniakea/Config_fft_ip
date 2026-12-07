@@ -111,9 +111,8 @@ module sweep_tb #(
         fft_ifft = 0;
 
         // Wait until all 2*N outputs have arrived or timeout
-        for (c = 0; c < dut.LATENCY + 2 * M + 20; c = c + 1) begin
+        for (c = 0; !done_rx && c < dut.LATENCY + 2 * M + 20; c = c + 1) begin
             @(negedge clk);
-            if (done_rx) break;
         end
         repeat (10) @(negedge clk);
 
