@@ -263,7 +263,7 @@ module fft_ssr_core #(
     // =========================================================================
     // synthesis translate_off
     initial begin
-        if (NL < 6 || NL > 11 || PL < 1 || PL > 3 || NL < 2*PL)
+        if (NL < 7 || NL > 11 || PL < 1 || PL > 3 || NL < 2*PL)
             $fatal(1, "fft_ssr_core: invalid geometry NL=%0d PL=%0d", NL, PL);
         if (W_IN < 8 || W_IN > 24 || ITER < 8 || ITER > 24 || W_FRAC < 0 || W_FRAC > 8 || TW_W < 8 || TW_W > 25)
             $fatal(1, "fft_ssr_core: invalid precision W_IN=%0d ITER=%0d W_FRAC=%0d TW_W=%0d", W_IN, ITER, W_FRAC, TW_W);

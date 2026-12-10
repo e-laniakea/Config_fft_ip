@@ -7,18 +7,14 @@
 [![Verification](https://img.shields.io/badge/Verification-UVM%201.2%20(100%25%20Cov)-brightgreen.svg)](#verification)
 [![FPGA](https://img.shields.io/badge/FPGA-Artix--7%20Synthesized-purple.svg)](#hardware-utilization--timing-artix-7-ooc)
 
-Configurable, continuous-flow, unscaled fixed-point **FFT/IFFT RTL IP** in synthesizable Verilog-2001/2005. Ships with an **AXI4-Stream** wrapper (`fft_ssr_axis_top`), a native streaming core (`fft_ssr_top`), a UVM 1.2 testbench, and reproducible benchmarks against **Xilinx Vivado XFFT v9.1** and **MATLAB R2025a HDL Coder**.
+Configurable, continuous-flow, unscaled fixed-point **FFT/IFFT RTL IP** in Verilog-2001/2005. Includes an **AXI4-Stream** wrapper (`fft_ssr_axis_top`), a native streaming core (`fft_ssr_top`), a UVM 1.2 testbench, and benchmarks against **Xilinx Vivado XFFT v9.1** and **MATLAB R2025a HDL Coder**.
 
 ## Features
 
-- **Flexible Geometry**: `N = 2^N_LOG2` (`128, 256, 512, 1024, 2048` points) and `P = 2^P_LOG2` (`1, 2, 4, 8` parallel lanes/clock).
-- **Dual Twiddle Backends**:
-  - `TW_ARCH = 0`: Pipelined CORDIC (`fft_ssr_cordic`, **0 DSPs**, 0 BRAM twiddle ROMs) with 24-bit CSD gain compensation and exact trivial-angle bypass.
-  - `TW_ARCH = 1`: Quarter-wave ROM + DSP48 complex multiplier (`fft_ssr_cmult`) with quadrant pre-rotation and convergent rounding.
-- **High Arithmetic Fidelity**: Unscaled overflow-free growth (`W_IN` → `W_IN + 1 + N_LOG2`), `W_FRAC` fractional guard bits, 24-bit CSD `1/√2` in `fft_ssr_bs8`, and unbiased convergent rounding (`fft_ssr_round`), reaching **>101 dB SQNR** across multi-tone, chirp, and noise inputs (**~15 dB** above Xilinx XFFT v9.1 and **~28 dB** above MATLAB HDL Coder at `N = 128`).
-- **AXI4-Stream & Native Interfaces**:
-  - `fft_ssr_axis_top`: Full `s_axis_*` / `m_axis_*` handshakes (`tvalid`, `tready`, `tlast`, per-frame `tuser` FFT/IFFT), supporting upstream bubbles, arbitrary inter-frame gaps, downstream backpressure, and zero-bubble back-to-back mixed FFT/IFFT frames.
-  - `fft_ssr_top`: Low-overhead native interface with `ce`, `sop`/`sop_ready`, `busy`, `first_out`, `last_out`, `valid_out`, `fft_ifft_out`, and optional `OUT_REORDER = 0` bypass.
+- **Point & Lane Geometry**: `N = 128 .. 2048` (`N_LOG2 = 7..11`) and `P = 1, 2, 4, 8` samples/clock (`P_LOG2 = 0..3`)
+- **Dual Twiddle Backends**: Multiplierless pipelined CORDIC (`TW_ARCH = 0`, 0 DSPs) or quarter-wave ROM + DSP48 (`TW_ARCH = 1`)
+- **Unscaled Arithmetic**: Full overflow-free growth (`WO = W_IN + 1 + N_LOG2`) with guard bits and convergent rounding (`101-112 dB` SQNR at `N = 128`)
+- **AXI4-Stream & Native Tops**: `fft_ssr_axis_top` supports per-frame `tuser` FFT/IFFT switching, `s_axis_tvalid` stalls, downstream backpressure, and `frame_error`; `fft_ssr_top` provides direct streaming with optional `OUT_REORDER = 0` bypass
 
 ## Quick Start
 
@@ -49,21 +45,15 @@ Requires Python 3.10+ (`numpy`, `matplotlib`), ModelSim SE-64 10.5 (UVM 1.2 + Mi
 | `W_FRAC` | `5` | `0..8` | Intermediate fractional guard bits |
 | `TW_ARCH` | `0` | `0, 1` | `0` = CORDIC (LUT-only, 0 DSP), `1` = quarter-wave ROM + DSP48 |
 | `TW_W` | `25` | `8..25` | Twiddle coefficient width when `TW_ARCH = 1` |
-| `BAW` | `7` | integer | Memories with `≥ 2^BAW` rows infer Block RAM (`BRAM`), else LUT-RAM |
+| `BAW` | `7` | integer | Memories with `>= 2^BAW` rows infer Block RAM (`BRAM`), else LUT-RAM |
 | `OUT_REORDER` | `1` | `0, 1` | `1` = natural-order output buffer, `0` = bypass reorder (native order) |
 
-### AXI4-Stream Lane Packing (`fft_ssr_axis_top`)
+### AXI4-Stream Port Mapping (`fft_ssr_axis_top`)
 
-- **Input (`s_axis_tdata`)**: `[2*W_IN*P-1:0]`, lane `l` at `[2*W_IN*l +: 2*W_IN]` = `{x_im[l], x_re[l]}`. `s_axis_tuser` (`0` = FFT, `1` = IFFT) is sampled on beat 0 of each frame and propagated to `m_axis_tuser`.
+- **Input (`s_axis_tdata`)**: `[2*W_IN*P-1:0]`, lane `l` at `[2*W_IN*l +: 2*W_IN]` = `{x_im[l], x_re[l]}`. `s_axis_tuser` (`0` = FFT, `1` = IFFT) is captured on beat 0 of each `N/P`-beat frame and forwarded to `m_axis_tuser`. `frame_error` pulses 1 cycle if `s_axis_tlast` disagrees with the `N/P`-beat frame boundary.
 - **Output (`m_axis_tdata`)**: `[2*WO*P-1:0]`, lane `l` at `[2*WO*l +: 2*WO]` = `{y_im[l], y_re[l]}`.
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full architecture review and `P = 1` vs `P ≥ 2` trade-off analysis.
-
-## Integration Notes
-
-- **Fixed-Length Framing & `frame_error`**: Every input frame on `fft_ssr_axis_top` is always `N/P` accepted handshakes (`s_axis_tvalid && s_axis_tready`), and `m_axis_tlast` follows that fixed length. If `s_axis_tlast` arrives early or is missing on the final beat, `frame_error` pulses high for 1 clock cycle right after the handshake without dropping data or re-framing (leave `frame_error` unconnected if unused, preferably with named port connections).
-- **Mid-Frame Input Stalls**: Dropping `s_axis_tvalid` mid-frame freezes the shared core clock enable `ce`, which also stalls older frames already in flight inside the pipeline. If your system needs an independent drain deadline, buffer a full frame upstream first.
-- **`P = 1` vs `P ≥ 2`**: `P = 1` uses a `1↔2` gearbox around the 2-lane core rather than a minimal single-lane SDF architecture. It is aimed at high-precision (`>101 dB` SQNR) and multi-lane (`P = 2, 4, 8`) streaming pipelines.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for architecture details and `P = 1` vs `P >= 2` trade-offs.
 
 ## Repository Structure
 
@@ -71,7 +61,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full architecture revie
 Config_fft_ip/
 ├── LICENSE                         # MIT License
 ├── README.md                       # English documentation
-├── README_CN.md                    # Chinese documentation (中文文档)
+├── README_CN.md                    # Chinese documentation
 ├── rtl/
 │   ├── include/fft_ssr_plan.vh     # Compile-time mixed-radix plan & latency functions
 │   ├── fft_ssr_axis_top.v          # Standard AXI4-Stream top-level wrapper
@@ -126,7 +116,7 @@ All four cores ran under identical **128-point, 1 sample/clock, forward, unscale
 | Vivado 2022.2 XFFT v9.1 | 94.57 | 86.46 | 88.56 | 90.59 | 2.213 | 6.807 |
 | MATLAB R2025a HDL Coder | 77.62 | 77.11 | 76.83 | 77.02 | 10.558 | 29.326 |
 
-*(All four cores matched the full-scale complex impulse exactly with `0.000` LSB error.)*
+*(All four cores matched the full-scale complex impulse with `0.000` LSB error.)*
 
 ### Hardware Utilization & Timing (Artix-7 OOC)
 
@@ -143,12 +133,12 @@ Synthesized out-of-context in **Vivado 2022.2** targeting `xc7a35tcpg236-1` with
 
 ## Verification
 
-- **Layered UVM 1.2 Suite (`tb/uvm/`)**: Built-in AXI4-Stream protocol/stability assertions (`fft_axis_if.sv`), active bubble-injecting driver, configurable backpressure responder, dual monitors, double-precision DFT/IDFT scoreboard, and cross-coverage subscriber.
+- **Layered UVM 1.2 Suite (`tb/uvm/`)**: Built-in AXI4-Stream protocol/stability assertions (`fft_axis_if.sv`), active stall-injecting driver, configurable backpressure responder, dual monitors, double-precision DFT/IDFT scoreboard, and cross-coverage subscriber.
 - **Verified UVM Regressions (`fft_full_regression_test`, ModelSim SE-64 10.5)**:
-  - `N=128, P=1, TW_ARCH=0`: 14 frames passed, `UVM_ERROR : 0`, **100.00%** functional coverage, worst finite SQNR `101.29 dB`, worst peak error `1.140 LSB` (back-to-back mixed FFT/IFFT, upstream bubbles, downstream backpressure, and mid-flight synchronous reset recovery).
+  - `N=128, P=1, TW_ARCH=0`: 14 frames passed, `UVM_ERROR : 0`, **100.00%** functional coverage, worst finite SQNR `101.29 dB`, worst peak error `1.140 LSB` (back-to-back mixed FFT/IFFT, upstream stalls, downstream backpressure, and mid-flight synchronous reset recovery).
   - `N=128, P=1, TW_ARCH=1`: 14 frames passed, `UVM_ERROR : 0`, **100.00%** functional coverage.
   - `N=256, P=4, TW_ARCH=0`: 14 frames passed, `UVM_ERROR : 0`, **100.00%** functional coverage, worst finite SQNR `104.40 dB`, worst peak error `2.000 LSB`.
-- **Parameter Sweep & `frame_error` Diagnostic (`results/sweep_summary.txt`)**: All `47` combinations across `N ∈ {128, 256, 512, 1024, 2048}`, `P ∈ {1, 2, 4, 8}`, `TW_ARCH ∈ {0, 1}`, and `OUT_REORDER ∈ {0, 1}` passed back-to-back mixed FFT/IFFT checks with exact declared `LATENCY`; `frame_error_tb` passed for `PL = 0` and `PL = 1` under output backpressure on both ModelSim and Icarus Verilog.
+- **Parameter Sweep & `frame_error` Diagnostic (`results/sweep_summary.txt`)**: All `47` combinations across `N in {128, 256, 512, 1024, 2048}`, `P in {1, 2, 4, 8}`, `TW_ARCH in {0, 1}`, and `OUT_REORDER in {0, 1}` passed back-to-back mixed FFT/IFFT checks with exact declared `LATENCY`; `frame_error_tb` (`PL = 0, 1`, covering reset `tready == 0` gating and `TLAST` error flagging under backpressure) passed on both ModelSim and Icarus Verilog.
 
 ## License
 

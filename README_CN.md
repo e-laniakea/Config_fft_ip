@@ -7,18 +7,14 @@
 [![Verification](https://img.shields.io/badge/Verification-UVM%201.2%20(100%25%20Cov)-brightgreen.svg)](#仿真验证)
 [![FPGA](https://img.shields.io/badge/FPGA-Artix--7%20Synthesized-purple.svg)](#硬件资源与时序对比artix-7-ooc-综合)
 
-可综合 Verilog-2001/2005 编写的参数化连续流、全精度无溢出（Unscaled）定点 **FFT/IFFT RTL IP**。自带标准 **AXI4-Stream** 封装（`fft_ssr_axis_top`）、原生高速流接口（`fft_ssr_top`）、UVM 1.2 验证平台，以及与 **Xilinx Vivado XFFT v9.1**、**MATLAB R2025a HDL Coder** 的精度和硬件资源对比。
+可综合 Verilog-2001/2005 编写的参数化连续流、全精度无溢出定点 **FFT/IFFT RTL IP**。自带 **AXI4-Stream** 封装（`fft_ssr_axis_top`）、原生流接口（`fft_ssr_top`）、UVM 1.2 验证平台，以及与 **Xilinx Vivado XFFT v9.1**、**MATLAB R2025a HDL Coder** 的精度和硬件资源对比。
 
 ## 主要特性
 
-- **灵活几何参数**：点数 `N = 2^N_LOG2`（`128, 256, 512, 1024, 2048`），每拍并行通道数 `P = 2^P_LOG2`（`1, 2, 4, 8`）。
-- **双旋转因子后端可选**：
-  - `TW_ARCH = 0`：流水线 CORDIC（`fft_ssr_cordic`，**0 DSP、0 旋转因子 ROM**），带 24 位 CSD 增益补偿及象限/零残差旁路。
-  - `TW_ARCH = 1`：四分之一周期 ROM + DSP48 复数乘法器（`fft_ssr_cmult`），支持象限预旋转与无偏收敛舍入（奇进偶舍）。
-- **高数值精度**：无缩放防溢出字长增长（`W_IN` → `W_IN + 1 + N_LOG2`），中间级保留 `W_FRAC` 位小数保护位，`fft_ssr_bs8` 内置 24 位 CSD `1/√2`，末级经 `fft_ssr_round` 收敛舍入；128 点多音、Chirp 与随机噪声下 SQNR 达 **101–112 dB**（比 Xilinx XFFT v9.1 高约 **15 dB**，比 MATLAB HDL Coder 高约 **28 dB**）。
-- **AXI4-Stream 与原生双顶层**：
-  - `fft_ssr_axis_top`：完整 `s_axis_*` / `m_axis_*` 握手，支持上游帧间空隙与帧内气泡、下游 `tready` 反压，并通过 `s_axis_tuser` / `m_axis_tuser` 支持背靠背零气泡切换 FFT/IFFT。
-  - `fft_ssr_top`：轻量原生接口，引出 `ce`、`sop`/`sop_ready`、`busy`、`first_out`、`last_out`、`valid_out`、`fft_ifft_out`，支持 `OUT_REORDER = 0` 旁路输出重排缓存以节省 BRAM 和延迟。
+- **点数与并行度**：支持 `N = 128 .. 2048`（`N_LOG2 = 7..11`）和每拍 `P = 1, 2, 4, 8` 路并行样本（`P_LOG2 = 0..3`）
+- **双旋转后端**：可选无乘法器流水线 CORDIC（`TW_ARCH = 0`，0 DSP）或四分之一波 ROM + DSP48（`TW_ARCH = 1`）
+- **高定点精度**：全精度防溢出位宽增长（`WO = W_IN + 1 + N_LOG2`），内置保护位与收敛舍入（128 点下 SQNR 达 `101-112 dB`）
+- **AXI4-Stream 与原生顶层**：`fft_ssr_axis_top` 支持逐帧 `tuser` 切换 FFT/IFFT、上游断流停顿、下游反压与 `frame_error` 诊断；`fft_ssr_top` 支持直连流控与可选 `OUT_REORDER = 0` 重排旁路
 
 ## 快速运行
 
@@ -49,21 +45,15 @@
 | `W_FRAC` | `5` | `0..8` | 中间级小数保护位宽 |
 | `TW_ARCH` | `0` | `0, 1` | `0` = CORDIC（纯 LUT，0 DSP），`1` = 四分之一波 ROM + DSP48 |
 | `TW_W` | `25` | `8..25` | `TW_ARCH = 1` 时的旋转因子位宽 |
-| `BAW` | `7` | 整数 | 行数 `≥ 2^BAW` 时推断 Block RAM，否则使用 LUT-RAM |
+| `BAW` | `7` | 整数 | 行数 `>= 2^BAW` 时推断 Block RAM，否则使用 LUT-RAM |
 | `OUT_REORDER` | `1` | `0, 1` | `1` = 自然序输出重排缓存，`0` = 旁路重排（原生顺序输出） |
 
 ### AXI4-Stream 通道打包（`fft_ssr_axis_top`）
 
-- **输入（`s_axis_tdata`）**：`[2*W_IN*P-1:0]`，第 `l` 路位于 `[2*W_IN*l +: 2*W_IN]` = `{x_im[l], x_re[l]}`。`s_axis_tuser`（`0` = FFT，`1` = IFFT）在每帧第 0 拍锁存并随流水线传递到 `m_axis_tuser`。
+- **输入（`s_axis_tdata`）**：`[2*W_IN*P-1:0]`，第 `l` 路位于 `[2*W_IN*l +: 2*W_IN]` = `{x_im[l], x_re[l]}`。`s_axis_tuser`（`0` = FFT，`1` = IFFT）在每帧第 0 拍锁存并传递到 `m_axis_tuser`；`frame_error` 在 `s_axis_tlast` 与 `N/P` 拍定长帧尾不一致时拉高 1 个周期。
 - **输出（`m_axis_tdata`）**：`[2*WO*P-1:0]`，第 `l` 路位于 `[2*WO*l +: 2*WO]` = `{y_im[l], y_re[l]}`。
 
-详细架构说明和单路/多路资源权衡见 [docs/ARCHITECTURE_CN.md](docs/ARCHITECTURE_CN.md)。
-
-## 集成注意事项
-
-- **定长分帧与 `frame_error`**：`fft_ssr_axis_top` 每帧固定按 `N/P` 次实际握手（`s_axis_tvalid && s_axis_tready`）划分，`m_axis_tlast` 也按定长自动产生。如果上游提前拉高 `s_axis_tlast` 或帧尾没拉高，`frame_error` 会在握手后的下一拍拉高 1 个周期提示错误，但不会丢数据也不会重新分帧（不用诊断时可悬空，建议按端口名连接）。
-- **帧内断流停顿**：在一帧传到一半时拉低 `s_axis_tvalid`，会通过共享时钟使能 `ce` 冻结整个流水线，连带延后前面已经在计算中的旧帧输出。如果系统要求上游停发时旧帧必须按时排空，需要在前端加整帧缓存。
-- **`P = 1` 与多路定位**：`P = 1` 在 2 通道核心外包了 `1↔2` 变速箱，并非极简面积的串行 SDF 结构，主要面向高 SQNR（`>101 dB`）和多通道高吞吐（`P = 2, 4, 8`）场景。
+详细架构说明与 `P = 1` / 多路资源权衡见 [docs/ARCHITECTURE_CN.md](docs/ARCHITECTURE_CN.md)。
 
 ## 目录结构
 
@@ -143,12 +133,12 @@ Config_fft_ip/
 
 ## 仿真验证
 
-- **分层 UVM 1.2 平台（`tb/uvm/`）**：内置 AXI4-Stream 协议与稳定保持断言（`fft_axis_if.sv`）、可注入气泡的主动 Driver、可配反压 Responder、双端 Monitor、双精度 DFT/IDFT 计分板与交叉功能覆盖率收集器。
+- **分层 UVM 1.2 平台（`tb/uvm/`）**：内置 AXI4-Stream 协议与稳定保持断言（`fft_axis_if.sv`）、可注入断流停顿的主动 Driver、可配反压 Responder、双端 Monitor、双精度 DFT/IDFT 计分板与交叉功能覆盖率收集器。
 - **UVM 回归结果（ModelSim SE-64 10.5，`fft_full_regression_test`）**：
-  - `N=128, P=1, TW_ARCH=0`：14 帧全部通过，`UVM_ERROR : 0`，功能覆盖率 **100.00%**，最差有限 SQNR `101.29 dB`，峰值误差 `1.140 LSB`（覆盖背靠背混合 FFT/IFFT、上游气泡、下游反压及在途同步复位恢复）。
+  - `N=128, P=1, TW_ARCH=0`：14 帧全部通过，`UVM_ERROR : 0`，功能覆盖率 **100.00%**，最差有限 SQNR `101.29 dB`，峰值误差 `1.140 LSB`（覆盖连续混合 FFT/IFFT、上游断流、下游反压及在途同步复位恢复）。
   - `N=128, P=1, TW_ARCH=1`：14 帧全部通过，`UVM_ERROR : 0`，功能覆盖率 **100.00%**。
   - `N=256, P=4, TW_ARCH=0`：14 帧全部通过，`UVM_ERROR : 0`，功能覆盖率 **100.00%**，最差有限 SQNR `104.40 dB`，峰值误差 `2.000 LSB`。
-- **全参数扫描与 `frame_error` 诊断（`results/sweep_summary.txt`）**：覆盖 `N ∈ {128, 256, 512, 1024, 2048}`、`P ∈ {1, 2, 4, 8}`、`TW_ARCH ∈ {0, 1}`、`OUT_REORDER ∈ {0, 1}` 及混合 FFT/IFFT，47 组全部精确匹配声明 `LATENCY` 并通过；`frame_error_tb`（`PL = 0 / 1` 叠加下游反压）在 ModelSim 与 Icarus Verilog 下均通过。
+- **全参数扫描与 `frame_error` 诊断（`results/sweep_summary.txt`）**：覆盖 `N in {128, 256, 512, 1024, 2048}`、`P in {1, 2, 4, 8}`、`TW_ARCH in {0, 1}`、`OUT_REORDER in {0, 1}` 及混合 FFT/IFFT，47 组全部精确匹配声明 `LATENCY` 并通过；`frame_error_tb`（`PL = 0 / 1`，含复位 `tready == 0` 屏蔽与下游反压下 `TLAST` 错误检测）在 ModelSim 与 Icarus Verilog 下均通过。
 
 ## 开源许可
 

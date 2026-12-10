@@ -83,7 +83,7 @@ module fft_ssr_axis_top #(
     wire core_ce   = in_frame ? (!out_stall && buf_valid) : (!out_stall);
     wire last_beat = in_frame && (beat_cnt == M_TOP - 1);
 
-    assign s_axis_tready = in_frame ? (!buf_valid || !out_stall) : (!buf_valid);
+    assign s_axis_tready = !rst && (in_frame ? (!buf_valid || !out_stall) : (!buf_valid));
     wire s_fire          = s_axis_tvalid && s_axis_tready;
 
     // Count accepted transfers, independently of core stalls and input staging.
