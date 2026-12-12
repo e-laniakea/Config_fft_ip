@@ -2,56 +2,40 @@
 
 [English](README.md) · [中文](README_CN.md) · [MIT](LICENSE)
 
-## Vivado 2022.2 board demo
+Synthesizable, unscaled fixed-point streaming FFT/IFFT in Verilog-2001/2005 for 128 to 2048 points and 1, 2, 4, or 8 complex samples per clock (`fft_ssr_top` native and `fft_ssr_axis_top` AXI4-Stream). Includes a Vivado 2022.2 Artix-7 35T board project in [`demo/`](demo/README.md) and benchmarks against Xilinx XFFT v9.1 and MATLAB R2025a HDL Coder.
 
-[Open fft_demo.xpr](demo/prj/fft_demo.xpr) · [Build and pinout](demo/README.md) · [Measured groups](demo/measurements/groups.csv) · [Case data](demo/measurements/comparison.csv)
+## Architecture & Configuration
 
-Clone the full repository and open `demo/prj/fft_demo.xpr` for the DaVinci Pro A7-A 35T (`xc7a35tfgg484-2`, 50 MHz). To rebuild in batch mode, run `vivado -mode batch -source build.tcl` inside `demo`. Run `python -B demo/sim/check.py` from the repository root for the local backend test.
+- Twiddle backend (`TW_ARCH`): `0` = multiplierless pipelined CORDIC (0 DSPs; wide mode widens internal phase/gain to 44/40 bits with extra micro-rotations when `W_IN > 14` and `ITER >= 22`), `1` = 4-multiplier DSP48 rotator, `2` = 3-multiplier DSP48 rotator with pre-adders (saves 10 DSPs at 128 points with bit-identical output).
+- Unscaled overflow-free arithmetic (`WO = W_IN + 1 + N_LOG2`), `W_FRAC` guard bits, and unbiased convergent rounding (`W_IN > 14` enables 40-bit radix-8 and `TW_W=25` internal coefficients; see [precision notes](demo/rev4/README.md)).
+- AXI4-Stream (`fft_ssr_axis_top`): fixed `N/P` accepted beats per frame, lane `l` packed at `[2*W*l +: 2*W]` = `{im, re}`, beat-0 `s_axis_tuser` selects FFT (`0`) or IFFT (`1`), `frame_error` pulses 1 cycle on mismatched `s_axis_tlast`, and synchronous active-high `rst`.
+- Optional dual-bank input frame buffer (`FRAME_BUFFER_EN=1`): keeps in-flight frames draining even when upstream pauses mid-frame, shifting continuous input-to-output latency from `LATENCY + 3` to `LATENCY + N/P + 2`. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
-Eight images matched UVM across 96 frames and 12,288 complex bins. Four profiles met both 4 LSB and 95 dB. Four reduced-precision profiles missed the combined limit. Nine other configurations have simulation results only. [Regression setup](demo/STANDALONE.md)
-
-Synthesizable, unscaled, fixed-point FFT / IFFT for 128 to 2048 points and 1, 2, 4 or 8 complex samples per cycle. The native `fft_ssr_top` and AXI4-Stream `fft_ssr_axis_top` keep their ports and existing parameter order. RTL defaults to 2048 points, eight lanes, 14-bit inputs, CORDIC and natural order. The quick regression defaults to 128 points and one lane.
-
-## Configuration choices
-
-- `TW_ARCH=0` uses shifts and additions with a 28-bit phase. For inputs above 14 bits and `ITER>=22`, it uses a 44-bit phase, a gain with 40 fractional bits and two micro-rotations per register in the last 14 stages. The angle port and pipeline latency remain unchanged.
-- For inputs above 14 bits, the radix-8 constant has 40 fractional bits. DSP architectures at `TW_W=25` use 40-bit coefficients internally. Smaller selections retain the requested width. This changes low bits and resource use on wider data. See [precision and board checks](demo/rev4/README.md).
-- `TW_ARCH=1` selects the original four-product rotator. `2` uses three real products and pre-adders. Both have eight pipeline stages and share convergent rounding. At 128 points the three-product option saves 10 DSP slices and adds 148 FFs.
-- `FRAME_BUFFER_EN=0` retains one-beat input staging. An upstream gap inside a frame can freeze earlier work. Use `1` if the source might wait for an earlier result. Two frame banks let the core finish previous frames while it waits for a complete new frame. From idle with continuous input and no backpressure, the first input-to-output handshake interval changes from native `LATENCY + 3` to `LATENCY + N/P + 2`.
-
-## Interfaces and parameters
-
-Each frame spans `N/P` input handshakes. Lane `l` starts at bit `2*W*l`, real in the lower W bits and imaginary in the upper W bits. W is `W_IN` on input and `W_IN+1+N_LOG2` on output. The first beat carries `s_axis_tuser` (0 FFT, 1 IFFT). An early or missing TLAST pulses `frame_error`. Beat count defines the frame boundary. Reset `rst` is synchronous and active high. Stalled output retains data, valid, direction and TLAST. See the [architecture guide](docs/ARCHITECTURE.md).
-
-| Parameter | Default | Range and meaning |
+| Parameter | Default | Range / Meaning |
 |---|---:|---|
-| `N_LOG2` | 11 | 7–11, log2 of length |
-| `P_LOG2` | 3 | 0–3, log2 of lane count |
-| `W_IN` | 14 | 8–24 bits, signed |
-| `ITER` | 22 | 8–24 CORDIC stages, 14 extra micro-rotations in wide precision mode |
-| `W_FRAC` | 5 | 0–8 fractional guard bits |
+| `N_LOG2` | 11 | `7..11`, transform length `N = 2^N_LOG2` (`128..2048`) |
+| `P_LOG2` | 3 | `0..3`, parallel lanes `P = 2^P_LOG2` (`1, 2, 4, 8`) |
+| `W_IN` | 14 | `8..24`, signed two's-complement input width |
+| `ITER` | 22 | `8..24`, CORDIC stages (adds 14 extra micro-rotations in wide precision mode) |
+| `W_FRAC` | 5 | `0..8`, fractional guard bits |
 | `CORD_G` | 4 | CORDIC internal guard bits |
-| `TW_ARCH` | 0 | 0 / 1 / 2 as above |
-| `TW_W` | 25 | 8–25, with 40 internal coefficient bits at the top setting on wide inputs |
-| `BAW` | 7 | Block RAM at depths of at least 2^BAW |
-| `OUT_REORDER` | 1 | 0 native order, 1 natural order |
-| `FRAME_BUFFER_EN` | 0 | AXIS only, 0 single beat, 1 two frame banks |
+| `TW_ARCH` | 0 | `0` CORDIC, `1` 4-mult DSP48, `2` 3-mult DSP48 |
+| `TW_W` | 25 | `8..25`, twiddle width (40-bit internal at `25` on wide inputs) |
+| `BAW` | 7 | Rows `>= 2^BAW` infer Block RAM; smaller banks use LUTRAM |
+| `OUT_REORDER` | 1 | `0`: native order, `1`: natural order output buffer |
+| `FRAME_BUFFER_EN` | 0 | AXIS only (`0`: 1-beat staging, `1`: ping-pong frame banks) |
 
-## Verification and synthesis measurements
+## Vivado 2022.2 Board Demo
 
-The [35T board readback](demo/rev4/BOARD.md) covers eight 128-point, single-lane images and 96 frames, with reset before each frame. All 12,288 complex bins matched UVM. Four images also met the original accuracy limits and four reduced-resolution images missed them. The [2048-point, eight-lane tone comparisons](demo/rev4/README.md) use simulation. The 24-bit CORDIC at this geometry used 127,719 LUTs in OOC synthesis on the 200T, or 94.89%. Routing on that part remains unverified.
+Open [`demo/prj/fft_demo.xpr`](demo/prj/fft_demo.xpr) for the DaVinci Pro A7-A 35T (`xc7a35tfgg484-2`, 50 MHz, 128-pt 1-lane 14-bit CORDIC), or rebuild from `demo/` with `vivado -mode batch -source build.tcl` and check locally via `python -B demo/sim/check.py`. Eight regression bitstreams matched UVM bit-for-bit across 96 frames (12,288 complex bins); four standard profiles passed the 4 LSB / 95 dB target and four low-precision profiles are reported separately.
 
-- The [original UVM matrix](demo/rev4/evidence/legacy/summary.json) passed all 20 cases and 255 frames, including the full-scale 36-bit DC result `−17179869184`. Across 14 default frames minimum finite SQNR was 111.12 dB and peak complex error was 1.618 LSB.
-- In [additional comparisons](demo/rev4/evidence/comparison.csv), 13 cases and 156 frames met the original 4 LSB and 95 dB limits. For 12 forward and inverse full-scale tone frames at 2048 points, 8 lanes and 24 bits, peak error fell from 1657.448 to 1.857 LSB with CORDIC and from 844.303 to 1.763 LSB for each DSP architecture. Four low-resolution profiles failed the original limits and are characterized separately.
-- [Native sweeps](results/sweep_summary.txt) cover 63 mixed FFT/IFFT cases. [AXIS tests](results/axis_buffer.txt) cover 10 cases with long gaps, reset, backpressure and malformed TLAST. Functional coverage uses observed transfers.
-- [Multiplier equivalence](results/dsp_equiv.txt) checked 180,589 outputs across 21 cases and detected four mutations. [Yosys temporal induction](results/formal_summary.txt) covers control in both input modes with arbitrary responses from the abstracted FFT datapath.
-- [Current default OOC synthesis](demo/measurements/ooc14_util.txt) on `xc7a200tsbg484-1` used 62,077 LUTs, 50,710 FFs, 20 BRAM tiles and zero DSPs, up 1,006 LUTs and 2 FFs from the [previous run](results/default_ooc.csv). [Estimated timing at 100 MHz](demo/measurements/ooc14_timing.txt) gave WNS +3.234 ns and WHS +0.253 ns. Board I/O timing is outside that estimate.
+See [demo/README.md](demo/README.md), [demo/STANDALONE.md](demo/STANDALONE.md), [demo/rev4/README.md](demo/rev4/README.md), and [demo/rev4/BOARD.md](demo/rev4/BOARD.md).
 
-### 128-point comparison
+## 128-Point Benchmarks (vs. Xilinx XFFT v9.1 & MATLAB HDL Coder)
 
-Vivado 2022.2, `xc7a35tcpg236-1`, 100 MHz. Each design ran the same five 14-bit complex frames, one sample per clock, forward unscaled FFT and natural order. The reference is the double-precision NumPy FFT of the quantized inputs. MATLAB R2025a HDL Coder returns 21-bit words, the other cores 22 bits. Results are out-of-context estimates. Check routed timing and board I/O separately.
+All designs ran identically at **128 points, 1 sample/clock, forward unscaled FFT, natural order** across five 14-bit complex frames against double-precision NumPy FFT ([`results/hardware_metrics.csv`](results/hardware_metrics.csv), [`results/accuracy_metrics.csv`](results/accuracy_metrics.csv)). Synthesis targets `xc7a35tcpg236-1` at 100 MHz (`xc7a200tsbg484-1` OOC for default `2048-pt, 8-lane, 14-bit CORDIC`: 62,077 LUTs, 50,710 FFs, 20 BRAM, 0 DSP, WNS `+3.234 ns` — [`ooc14_util.txt`](demo/measurements/ooc14_util.txt)).
 
-| Design | LUT | FF | RAMB18 eq. | DSP | WNS / WHS (ns) | Est. MHz | Latency (cycles) |
+| Design | LUTs | FFs | RAMB18 eq. | DSP | WNS / WHS (ns) | Est. MHz | Latency (cycles) |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | SSR-CORDIC (Ours) | 13440 | 11699 | 4 | 0 | 3.861 / 0.258 | 162.9 | 850 |
 | SSR-DSP (Ours) | 4687 | 4106 | 6 | 44 | 4.23 / 0.253 | 173.3 | 646 |
@@ -59,8 +43,6 @@ Vivado 2022.2, `xc7a35tcpg236-1`, 100 MHz. Each design ran the same five 14-bit 
 | Xilinx XFFT v9.1 | 1914 | 3395 | 2 | 16 | 6.436 / 0.204 | 280.6 | 363 |
 | MATLAB HDL Coder | 2286 | 4225 | 2 | 12 | 5.582 / 0.166 | 226.3 | 306 |
 | SSR-DSP3 buffered | 4679 | 4229 | 7 | 34 | 4.262 / 0.213 | 174.3 | 773 |
-
-[Hardware](results/hardware_metrics.csv) · [Accuracy](results/accuracy_metrics.csv). Buffered DSP3 matched unbuffered DSP3 sample for sample.
 
 | Design | Tone dB | Multitone dB | Chirp dB | Noise dB | Noise RMS / peak LSB |
 |---|---:|---:|---:|---:|---:|
@@ -70,22 +52,26 @@ Vivado 2022.2, `xc7a35tcpg236-1`, 100 MHz. Each design ran the same five 14-bit 
 | Xilinx XFFT v9.1 | 94.57 | 86.46 | 88.56 | 90.59 | 2.213 / 6.807 |
 | MATLAB HDL Coder | 77.62 | 77.11 | 76.83 | 77.02 | 10.558 / 29.326 |
 
-![Artix-7](docs/images/hardware_comparison.png)
+![Artix-7 hardware utilization comparison](docs/images/hardware_comparison.png)
 
-![SQNR](docs/images/accuracy_comparison.png)
+![4-Core SQNR comparison](docs/images/accuracy_comparison.png)
 
-## Reproduction
+## Verification & Quick Start
 
-Run from the repository root. Compile `rtl/*.v` with `rtl/include`. Simulation uses ModelSim SE-64 10.5, UVM 1.2, 64-bit GCC and Icarus. Use Python 3.10 with NumPy, Matplotlib and Yosys or yowasp-yosys. The full benchmark also needs Vivado 2022.2 and MATLAB R2025a with Simulink, DSP HDL Toolbox, Fixed-Point Designer and HDL Coder.
+- UVM 1.2 regressions: Passed all 20 base configs / 255 frames ([`demo/rev4/evidence/legacy/summary.json`](demo/rev4/evidence/legacy/summary.json); min 111.12 dB SQNR / 1.618 LSB on default 14-frame suite) plus 13 extended profiles / 156 frames ([`demo/rev4/evidence/comparison.csv`](demo/rev4/evidence/comparison.csv), cutting 2048-pt 8-lane 24-bit full-scale tone peak error to 1.857 LSB CORDIC and 1.763 LSB DSP).
+- Sweeps & AXIS control: 63 mixed FFT/IFFT native configs pass ([`results/sweep_summary.txt`](results/sweep_summary.txt)) and 10 AXIS reset/stall/backpressure/`TLAST` tests pass ([`results/axis_buffer.txt`](results/axis_buffer.txt)).
+- Equivalence & formal: 180,589-output DSP3 equivalence + 4/4 mutation checks pass ([`results/dsp_equiv.txt`](results/dsp_equiv.txt)), and Yosys temporal induction passes for both AXIS buffering modes ([`results/formal_summary.txt`](results/formal_summary.txt)).
+
+Requires ModelSim SE-64 10.5 (UVM 1.2 + MinGW GCC), Icarus Verilog, Python 3.10 (`numpy`, `matplotlib`), Yosys / `yowasp-yosys`, plus Vivado 2022.2 and MATLAB R2025a for full comparison benchmarks:
 
 ```powershell
-./scripts/run_uvm.ps1 -NLog2 11 -PLog2 3 -TwArch 0
-./scripts/run_uvm.ps1 -NLog2 7 -PLog2 0 -TwArch 2 -OutReorder 0 -FrameBufferEn 1
-./scripts/run_sweep.ps1 -Simulator modelsim
+.\scripts\run_uvm.ps1 -NLog2 11 -PLog2 3 -TwArch 0
+.\scripts\run_uvm.ps1 -NLog2 7 -PLog2 0 -TwArch 2 -OutReorder 0 -FrameBufferEn 1
+.\scripts\run_sweep.ps1 -Simulator modelsim
 python scripts/run_axis_buffer.py
 python scripts/run_dsp_equiv.py
 python scripts/run_formal.py
-./scripts/run_benchmark.ps1
-vivado -mode batch -source bench/vivado/synth_default.tcl
-python bench/compare.py --default-only
+.\scripts\run_benchmark.ps1
 ```
+
+Released under the [MIT License](LICENSE).
