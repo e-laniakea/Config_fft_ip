@@ -9,7 +9,11 @@ module uvm_tb_top #(
     parameter int P_LOG2      = 0,
     parameter int W_IN        = 14,
     parameter int TW_ARCH     = 0,
-    parameter int OUT_REORDER = 1
+    parameter int OUT_REORDER = 1,
+    parameter int FRAME_BUFFER_EN = 0,
+    parameter int ITER = 22,
+    parameter int TW_W = 25,
+    parameter int W_FRAC = 5
 );
     import uvm_pkg::*;
     import fft_uvm_pkg::*;
@@ -43,7 +47,11 @@ module uvm_tb_top #(
         .P_LOG2      (P_LOG2),
         .W_IN        (W_IN),
         .TW_ARCH     (TW_ARCH),
-        .OUT_REORDER (OUT_REORDER)
+        .ITER        (ITER),
+        .TW_W        (TW_W),
+        .W_FRAC      (W_FRAC),
+        .OUT_REORDER (OUT_REORDER),
+        .FRAME_BUFFER_EN (FRAME_BUFFER_EN)
     ) dut (
         .clk           (clk),
         .rst           (vif.rst),
@@ -78,6 +86,10 @@ module uvm_tb_top #(
         uvm_config_db#(int)::set(null, "*", "W_IN", W_IN);
         uvm_config_db#(int)::set(null, "*", "WO", WO);
         uvm_config_db#(int)::set(null, "*", "OUT_REORDER", OUT_REORDER);
+        uvm_config_db#(int)::set(null, "*", "TW_ARCH", TW_ARCH);
+        uvm_config_db#(int)::set(null, "*", "ITER", ITER);
+        uvm_config_db#(int)::set(null, "*", "TW_W", TW_W);
+        uvm_config_db#(int)::set(null, "*", "W_FRAC", W_FRAC);
         run_test();
     end
 endmodule

@@ -1,7 +1,7 @@
 `timescale 1ns / 1ps
 // =============================================================================
 // Module : fft_ssr_cmult
-// Purpose: DSP-based inter-stage twiddle (TW_ARCH = 1 alternative to the
+// Purpose: DSP-based inter-stage twiddle (TW_ARCH = 1/2 alternative to the
 //          LUT-only fft_ssr_cordic, same ports and rotation convention).
 //          Rotates (x + jy) by theta (2*pi <-> 2^24), theta a multiple of
 //          2*pi / 2^NB.
@@ -14,7 +14,8 @@
 //   c2 : multiplier input registers (DSP48 A/B registers)
 //   c3..c5 : four real products x*C, y*S, x*S, y*C (M / P / cascade regs;
 //        the TWW <= 25-bit twiddle goes to the 25-bit A port, the data is
-//        split over two DSP48E1 by synthesis -> 8 DSP48E1 per rotator)
+//        split over multiple DSP48E1. A 40-bit coefficient uses multiple
+//        slices on both axes; resource counts depend on the input widths.)
 //   c6 : re = xC - yS, im = xS + yC
 //   c7 : convergent rounding (round half to even) >>> TS, output register
 //   Latency 8 CC. theta = 0 gives C = 2^TS, S = 0: exact, no bypass needed.
@@ -24,7 +25,8 @@
 module fft_ssr_cmult #(
     parameter W   = 18,   // data word length (in = out)
     parameter NB  = 11,   // log2 twiddle period
-    parameter TWW = 25    // twiddle width (signed), <= 25 for one DSP A port
+    parameter TWW = 25,   // signed coefficient, <=25 for one DSP A port, 40 for wide data
+    parameter THREE_MULT = 0 // 1 uses a shared product and two coefficient sums
 )(
     input  wire                 clk,
     input  wire                 ce,
@@ -48,14 +50,20 @@ module fft_ssr_cmult #(
     // ---------------------------------------------------------------------
     // Quarter-wave table (elaboration-time)
     // ---------------------------------------------------------------------
-    function integer tw_val;
+    function [TWW-1:0] tw_val;
         input integer i;
         input integer sel;                         // 0 = cos, 1 = sin
-        real a, v;
+        real a, v, scaled;
+        integer high_part, low_part;
         begin
             a = 6.283185307179586 * i / (2.0 ** NB);
             v = (sel == 0) ? $cos(a) : $sin(a);
-            tw_val = $rtoi($floor(v * (2.0 ** TS) + 0.5));
+            // $rtoi returns a signed 32-bit integer. Split the already
+            // rounded, nonnegative value before converting to avoid overflow.
+            scaled = $floor(v * (2.0 ** TS) + 0.5);
+            high_part = $rtoi(scaled / 65536.0);
+            low_part = $rtoi(scaled - high_part * 65536.0);
+            tw_val = {high_part,low_part[15:0]};
         end
     endfunction
 
@@ -114,27 +122,52 @@ module fft_ssr_cmult #(
     // ---------------------------------------------------------------------
     // c3..c5: products (3 register levels for DSP48 M/P/cascade absorption)
     // ---------------------------------------------------------------------
-    reg signed [WP-1:0] xc3, ys3, xs3, yc3, xc4, ys4, xs4, yc4, xc5, ys5, xs5, yc5;
-
-    always @(posedge clk) begin
-        if (ce) begin
-            xc3 <= x2 * c2;  ys3 <= y2 * s2;  xs3 <= x2 * s2;  yc3 <= y2 * c2;
-            xc4 <= xc3;      ys4 <= ys3;      xs4 <= xs3;      yc4 <= yc3;
-            xc5 <= xc4;      ys5 <= ys4;      xs5 <= xs4;      yc5 <= yc4;
-        end
-    end
-
-    // ---------------------------------------------------------------------
-    // c6: sums, c7: convergent rounding (round half to even) and register
-    // ---------------------------------------------------------------------
     reg signed [WP-1:0] re6, im6;
+    generate
+        if (THREE_MULT != 0) begin : G_THREE
+            // c2 pre-adders. C and S are quarter-wave, scaled by 2^(TWW-2).
+            // |C +/- S| <= sqrt(2) + one coefficient LSB, so TWW still fits.
+            // X+Y needs a sign bit beyond the original quadrant output.
+            wire signed [TWW-1:0] c1 = cs1[2*TWW-1:TWW];
+            wire signed [TWW-1:0] s1 = cs1[TWW-1:0];
+            reg signed [TWW-1:0] plus2, minus2;
+            reg signed [WX:0] sum2;
+            reg signed [WP:0] common3, common4, common5;
+            reg signed [WP-1:0] a3, a4, a5, b3, b4, b5;
+            always @(posedge clk) begin
+                if (ce) begin
+                    sum2 <= x1 + y1;
+                    plus2 <= c1 + s1;
+                    minus2 <= c1 - s1;
+                    common3 <= sum2 * c2;
+                    a3 <= y2 * plus2;
+                    b3 <= x2 * minus2;
+                    common4 <= common3; a4 <= a3; b4 <= b3;
+                    common5 <= common4; a5 <= a4; b5 <= b4;
+                    re6 <= common5 - a5;
+                    im6 <= common5 - b5;
+                end
+            end
+        end else begin : G_FOUR
+            reg signed [WP-1:0] xc3, ys3, xs3, yc3, xc4, ys4, xs4, yc4, xc5, ys5, xs5, yc5;
+            always @(posedge clk) begin
+                if (ce) begin
+                    xc3 <= x2 * c2;  ys3 <= y2 * s2;  xs3 <= x2 * s2;  yc3 <= y2 * c2;
+                    xc4 <= xc3;      ys4 <= ys3;      xs4 <= xs3;      yc4 <= yc3;
+                    xc5 <= xc4;      ys5 <= ys4;      xs5 <= xs4;      yc5 <= yc4;
+                    re6 <= xc5 - ys5;
+                    im6 <= xs5 + yc5;
+                end
+            end
+        end
+    endgenerate
+
+    // c7: convergent rounding (half to even), shared by both datapaths.
     wire re_up = re6[TS-1] & ((|re6[TS-2:0]) | re6[TS]);
     wire im_up = im6[TS-1] & ((|im6[TS-2:0]) | im6[TS]);
 
     always @(posedge clk) begin
         if (ce) begin
-            re6   <= xc5 - ys5;
-            im6   <= xs5 + yc5;
             x_out <= re6[TS +: W] + {{(W-1){1'b0}}, re_up};
             y_out <= im6[TS +: W] + {{(W-1){1'b0}}, im_up};
         end

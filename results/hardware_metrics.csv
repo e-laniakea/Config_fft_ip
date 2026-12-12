@@ -1,5 +1,7 @@
-core,luts,ffs,bram_tiles,ramb18_eq,dsps,wns_ns,est_fmax_mhz,latency_cycles,out_width_bits
-SSR-CORDIC (Ours),12962,11296,2.0,4,0,3.854,162.7,850,22
-SSR-DSP (Ours),4669,4098,3.0,6,44,4.223,173.1,646,22
-Xilinx XFFT v9.1,1914,3395,1.0,2,16,6.436,280.6,363,22
-MATLAB HDL Coder,2286,4225,1.0,2,12,5.582,226.3,306,21
+core,luts,ffs,bram_tiles,ramb18_eq,dsps,wns_ns,est_fmax_mhz,latency_cycles,out_width_bits,whs_ns
+SSR-CORDIC (Ours),13440,11699,2.0,4,0,3.861,162.9,850,22,0.258
+SSR-DSP (Ours),4687,4106,3.0,6,44,4.23,173.3,646,22,0.253
+SSR-DSP3 (Ours),4666,4254,3.0,6,34,4.229,173.3,646,22,0.253
+Xilinx XFFT v9.1,1914,3395,1.0,2,16,6.436,280.6,363,22,0.204
+MATLAB HDL Coder,2286,4225,1.0,2,12,5.582,226.3,306,21,0.166
+SSR-DSP3 buffered,4679,4229,3.5,7,34,4.262,174.3,773,22,0.213

@@ -1,0 +1,6 @@
+Yosys SAT temporal induction. First edge reset. Arbitrary AXIS traffic and core responses.
+AXIS handshakes, TLAST diagnostic, stalls, bank occupancy and port exclusion. FFT datapath abstracted.
+PASS N=128 P=1 FRAME_BUFFER_EN=0 assertions=11 induction k=2
+PASS N=128 P=1 FRAME_BUFFER_EN=1 assertions=22 induction k=2
+PASS N=128 P=8 FRAME_BUFFER_EN=0 assertions=11 induction k=2
+PASS N=128 P=8 FRAME_BUFFER_EN=1 assertions=22 induction k=2

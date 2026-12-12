@@ -63,8 +63,6 @@ module fft_ssr_mcl #(
 
     localparam CW     = NL - PL;
     localparam M      = 2 ** CW;
-    localparam MC_OWR = fp_mc_wr(NL, PL, NS, TWLAT, BAW);
-    localparam MC_ORD = MC_OWR + M;
     localparam MC_EOP = fp_mc_eop_cfg(NL, PL, TWLAT, BAW, OUT_REORDER);
     localparam H      = MC_EOP / M + 2;           // history depth (windows)
 

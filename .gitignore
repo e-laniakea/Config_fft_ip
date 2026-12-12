@@ -12,3 +12,15 @@ __pycache__/
 *.pb
 xsim.dir/
 webtalk*
+# Keep local build transcripts and raw captures out of commits.
+*.wlf
+*.jou
+*.log
+*.rpt
+*.bit
+*.dcp
+*.pyc
+*.ucdb
+*.vcd
+**/.Xil/
+/tb/edge_review/results/

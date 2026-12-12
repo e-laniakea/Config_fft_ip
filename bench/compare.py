@@ -1,5 +1,6 @@
-"""Compare numerical accuracy and Artix-7 hardware metrics across 4 FFT cores."""
+"""Compare numerical accuracy and Artix-7 hardware metrics across FFT configurations."""
 import csv
+import sys
 import re
 from pathlib import Path
 import numpy as np
@@ -21,18 +22,21 @@ FRAMES = ["impulse", "single_tone", "multi_tone", "chirp", "noise"]
 CORES = [
     ("ssr_cordic", "SSR-CORDIC (Ours)", "#1f77b4", 22),
     ("ssr_dsp",    "SSR-DSP (Ours)",    "#9467bd", 22),
+    ("ssr_dsp3",    "SSR-DSP3 (Ours)",    "#008c91", 22),
     ("xfft",       "Xilinx XFFT v9.1",  "#ff7f0e", 22),
     ("hdl",        "MATLAB HDL Coder",  "#2ca02c", 21),
 ]
 SYNTH_NAMES = {
     "ssr_cordic": "ssr_cordic",
     "ssr_dsp":    "ssr_dsp",
+    "ssr_dsp3":    "ssr_dsp3",
     "xfft":       "xilinx_xfft",
     "hdl":        "hdl_coder",
 }
 LAT_FILES = {
     "ssr_cordic": "ssr_cordic_lat.txt",
     "ssr_dsp":    "ssr_dsp_lat.txt",
+    "ssr_dsp3":    "ssr_dsp3_lat.txt",
     "xfft":       "xfft_lat.txt",
     "hdl":        "hdl_lat.txt",
 }
@@ -49,7 +53,9 @@ def parse_util_rpt(path: Path) -> dict:
 
     def grab(pattern: str, default: float = 0.0) -> float:
         m = re.search(pattern, txt)
-        return float(m.group(1)) if m else default
+        if not m:
+            raise ValueError(f"Missing resource field {pattern} in {path}")
+        return float(m.group(1))
 
     luts = int(round(grab(r"\|\s*Slice LUTs\*?\s*\|\s*([0-9.]+)\s*\|")))
     ffs = int(round(grab(r"\|\s*Slice Registers\s*\|\s*([0-9.]+)\s*\|")))
@@ -67,7 +73,7 @@ def parse_util_rpt(path: Path) -> dict:
 def parse_timing_rpt(path: Path) -> dict:
     txt = path.read_text(encoding="utf-8", errors="ignore")
     m = re.search(
-        r"WNS\(ns\)\s+TNS\(ns\).*?\n\s*-+\s+-+.*?\n\s*(-?[0-9]+\.[0-9]+)",
+        r"WNS\(ns\)\s+TNS\(ns\).*?\n\s*-+\s+-+.*?\n\s*(-?[0-9]+\.[0-9]+)(?:\s+\S+){3}\s+(-?[0-9]+\.[0-9]+)",
         txt,
         re.DOTALL,
     )
@@ -75,10 +81,20 @@ def parse_timing_rpt(path: Path) -> dict:
         raise ValueError(f"Could not parse WNS from {path}")
     wns = float(m.group(1))
     est_fmax = 1000.0 / (10.0 - wns) if (10.0 - wns) > 0 else float("inf")
-    return {"wns_ns": wns, "est_fmax_mhz": est_fmax}
+    return {"wns_ns": wns, "whs_ns": float(m.group(2)), "est_fmax_mhz": est_fmax}
 
 
 def main() -> None:
+    if "--default-only" in sys.argv:
+        base = BUILD / "default_fft"
+        metrics = {"part":"xc7a200tsbg484-1", "N":2048, "P":8, "TW_ARCH":0, "clock_ns":10,
+                   **parse_util_rpt(base / "util.rpt"), **parse_timing_rpt(base / "timing.rpt")}
+        with (RESULTS / "default_ooc.csv").open("w", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=list(metrics))
+            writer.writeheader()
+            writer.writerow(metrics)
+        print(metrics)
+        return
     gold = load_frames("gold")
     acc_rows = []
     core_data = {}
@@ -102,7 +118,7 @@ def main() -> None:
         w.writerows(acc_rows)
 
     # -------------------------------------------------------------------------
-    # Figure 1: 4-Core Numerical Accuracy Comparison
+    # Figure 1: FFT Numerical Accuracy Comparison
     # -------------------------------------------------------------------------
     plt.rcParams.update({"font.size": 9.5, "axes.grid": True, "grid.alpha": 0.28})
     fig, axes = plt.subplots(2, 2, figsize=(13.5, 9.2), layout="constrained")
@@ -125,10 +141,10 @@ def main() -> None:
     eval_frames = ["single_tone", "multi_tone", "chirp", "noise"]
     frame_labels = ["Single Tone", "Multi-Tone", "Chirp", "White Noise"]
     x_pos = np.arange(len(eval_frames))
-    width = 0.19
+    width = 0.165
     for i, (key, label, color, _) in enumerate(CORES):
         vals = [core_data[key]["metrics"][fr][0] for fr in eval_frames]
-        bars = ax.bar(x_pos + (i - 1.5) * width, vals, width, label=label, color=color, alpha=0.92)
+        bars = ax.bar(x_pos + (i - 2) * width, vals, width, label=label, color=color, alpha=0.92)
         for b, v in zip(bars, vals):
             ax.text(b.get_x() + b.get_width() / 2, v + 1.0, f"{v:.1f}", ha="center", va="bottom", fontsize=7.2, rotation=90)
     ax.set(
@@ -138,14 +154,14 @@ def main() -> None:
         title="SQNR vs Double-Precision FFT (128-pt Unscaled)",
         ylim=(0, 148),
     )
-    ax.legend(loc="upper right", ncol=2, fontsize=8.0, framealpha=0.95)
+    ax.legend(loc="upper right", ncol=3, fontsize=7.6, framealpha=0.95)
 
     # (1,0) Multi-tone signal & error floor spectrum (dB)
     ax = axes[1, 0]
     ref_mag = np.maximum(np.abs(gold[2]), 1e-6)
     ref_db = 20.0 * np.log10(ref_mag / np.max(ref_mag))
     ax.plot(bins, ref_db, color="#444444", linestyle="--", linewidth=1.0, label="Ideal Signal (dB)", zorder=1)
-    for z_ord, (key, label, color, _) in zip([2, 3, 4, 5], reversed(CORES)):
+    for z_ord, (key, label, color, _) in zip(range(2, 2+len(CORES)), reversed(CORES)):
         err_mag = np.maximum(np.abs(core_data[key]["err"][2]), 1e-4)
         err_db = 20.0 * np.log10(err_mag / np.max(ref_mag))
         ax.plot(bins, err_db, color=color, linewidth=1.15, alpha=0.9, label=f"{label} Err", zorder=z_ord)
@@ -177,6 +193,9 @@ def main() -> None:
     plt.close(fig)
 
     # -------------------------------------------------------------------------
+    for extra in ("ssr_dsp3", "ssr_buffered"):
+        if not np.array_equal(load_frames("ssr_dsp"), load_frames(extra)):
+            raise ValueError(f"{extra}: output mismatch with four-product reference")
     # Parse Hardware Synthesis Reports & Latency
     # -------------------------------------------------------------------------
     hw_rows = []
@@ -189,19 +208,26 @@ def main() -> None:
         hw_map[key] = {**util, **tim, "latency": lat, "out_w": out_w, "label": label, "color": color}
         hw_rows.append((
             label, util["luts"], util["ffs"], util["bram_tiles"], util["ramb18_eq"],
-            util["dsps"], round(tim["wns_ns"], 3), round(tim["est_fmax_mhz"], 1), lat, out_w
+            util["dsps"], round(tim["wns_ns"], 3), round(tim["est_fmax_mhz"], 1), lat, out_w, tim["whs_ns"]
         ))
 
+    buf_hw = parse_util_rpt(RPT_DIR / "ssr_buffered_util.rpt")
+    buf_tm = parse_timing_rpt(RPT_DIR / "ssr_buffered_timing.rpt")
+    buf_lat = int((BUILD / "ssr_buffered_lat.txt").read_text().strip())
+    if buf_lat != hw_map["ssr_dsp"]["latency"] + 127:
+        raise ValueError("Unexpected frame-buffer latency")
+    hw_rows.append(("SSR-DSP3 buffered", buf_hw["luts"], buf_hw["ffs"], buf_hw["bram_tiles"],
+                    buf_hw["ramb18_eq"], buf_hw["dsps"], round(buf_tm["wns_ns"],3),
+                    round(buf_tm["est_fmax_mhz"],1), buf_lat,22, buf_tm["whs_ns"]))
     with (RESULTS / "hardware_metrics.csv").open("w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["core", "luts", "ffs", "bram_tiles", "ramb18_eq", "dsps", "wns_ns", "est_fmax_mhz", "latency_cycles", "out_width_bits"])
+        w.writerow(["core", "luts", "ffs", "bram_tiles", "ramb18_eq", "dsps", "wns_ns", "est_fmax_mhz", "latency_cycles", "out_width_bits", "whs_ns"])
         w.writerows(hw_rows)
 
-    # -------------------------------------------------------------------------
     # Figure 2: Artix-7 Hardware Utilization & Precision-Latency Tradeoff
     # -------------------------------------------------------------------------
     fig2, ax2 = plt.subplots(1, 3, figsize=(14.5, 4.8), layout="constrained")
-    short_labels = ["SSR-CORDIC\n(Ours)", "SSR-DSP\n(Ours)", "Xilinx\nXFFT v9.1", "MATLAB\nHDL Coder"]
+    short_labels = ["SSR-CORDIC\n(Ours)", "SSR-DSP\n(Ours)", "SSR-DSP3\n(Ours)", "Xilinx\nXFFT v9.1", "MATLAB\nHDL Coder"]
     x_hw = np.arange(len(CORES))
 
     # (0) LUTs & FFs
@@ -231,8 +257,9 @@ def main() -> None:
 
     # (2) Noise SQNR vs Latency trade-off
     offsets = {
-        "ssr_cordic": (-25, -7.2, "right"),
+        "ssr_cordic": (0, -12, "center"),
         "ssr_dsp":    (-35,  4.2, "right"),
+        "ssr_dsp3":    (-46, -7, "right"),
         "xfft":       ( 25,  2.5, "left"),
         "hdl":        ( 25,  2.5, "left"),
     }
@@ -243,7 +270,7 @@ def main() -> None:
         ax2[2].scatter(lat, sqnr, s=160, color=color, edgecolors="black", linewidths=0.8, zorder=4)
         dx, dy, ha = offsets[key]
         ax2[2].annotate(
-            f"{label}\n({hw_map[key]['luts']} LUT, {hw_map[key]['dsps']} DSP, ~{fmax:.0f} MHz)",
+            f"{label}\n{hw_map[key]['dsps']} DSP, ~{fmax:.0f} MHz",
             xy=(lat, sqnr),
             xytext=(lat + dx, sqnr + dy),
             ha=ha,

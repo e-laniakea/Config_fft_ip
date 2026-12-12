@@ -1,0 +1,2 @@
+part,N,P,TW_ARCH,clock_ns,luts,ffs,bram_tiles,ramb18_eq,dsps,wns_ns,whs_ns,est_fmax_mhz
+xc7a200tsbg484-1,2048,8,0,10,61071,50708,20.0,40,0,3.234,0.253,147.79781259237365

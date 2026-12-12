@@ -36,8 +36,8 @@ module fft_ssr_top #(
     parameter ITER        = 22,   // CORDIC micro-rotations (8..24)
     parameter W_FRAC      = 5,    // fractional guard bits (0..8)
     parameter CORD_G      = 4,    // CORDIC LSB guard bits
-    parameter TW_ARCH     = 0,    // twiddle: 0 = CORDIC (LUT only), 1 = ROM + DSP48
-    parameter TW_W        = 25,   // TW_ARCH = 1: twiddle width (8..25)
+    parameter TW_ARCH     = 0,    // twiddle: 0 = CORDIC (LUT only), 1/2 = DSP48 with four/three multipliers
+    parameter TW_W        = 25,   // TW_ARCH = 1/2: twiddle width (8..25)
     parameter BAW         = 7,    // memories with >= 2^BAW rows use block RAM
     parameter OUT_REORDER = 1     // 1: natural-order output, 0: native order
 )(

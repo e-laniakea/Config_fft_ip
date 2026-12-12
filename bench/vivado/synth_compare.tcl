@@ -1,5 +1,5 @@
 # Run from repository root with: vivado -mode batch -source bench/vivado/synth_compare.tcl
-set root [file normalize .]
+set root [file normalize [file join [file dirname [info script]] ../..]]
 set rpt_dir "$root/build/synth_reports"
 file mkdir $rpt_dir
 set part "xc7a35tcpg236-1"
@@ -17,21 +17,21 @@ proc synth_rtl_ooc {name top_mod clk_port rtl_files inc_dirs generics rpt_dir pa
     eval $cmd
     create_clock -period 10.0 [get_ports $clk_port]
     report_utilization -file "$rpt_dir/${name}_util.rpt"
-    report_timing_summary -no_detailed_paths -file "$rpt_dir/${name}_timing.rpt"
+    report_timing_summary -delay_type min_max -max_paths 3 -file "$rpt_dir/${name}_timing.rpt"
     close_project
 }
 
 set ssr_files [lsort [glob "$root/rtl/*.v"]]
 set inc_dirs  [list "$root/rtl/include"]
 
-# 1. SSR-CORDIC (N=128, P=1, TW_ARCH=0)
-synth_rtl_ooc "ssr_cordic" "fft_ssr_axis_top" "clk" $ssr_files $inc_dirs \
-    {N_LOG2=7 P_LOG2=0 W_IN=14 ITER=22 W_FRAC=5 TW_ARCH=0 OUT_REORDER=1} $rpt_dir $part
-
-# 2. SSR-DSP (N=128, P=1, TW_ARCH=1)
-synth_rtl_ooc "ssr_dsp" "fft_ssr_axis_top" "clk" $ssr_files $inc_dirs \
-    {N_LOG2=7 P_LOG2=0 W_IN=14 ITER=22 W_FRAC=5 TW_ARCH=1 TW_W=25 OUT_REORDER=1} $rpt_dir $part
-
+# With no arguments run all configurations. Subsets allow a quick recheck.
+if {!$argc} {set argv {ssr_cordic ssr_dsp ssr_dsp3 ssr_buffered reference}}
+foreach {name arch buffered} {ssr_cordic 0 0 ssr_dsp 1 0 ssr_dsp3 2 0 ssr_buffered 2 1} {
+    if {$name ni $argv} {continue}
+    synth_rtl_ooc $name fft_ssr_axis_top clk $ssr_files $inc_dirs \
+        [list N_LOG2=7 P_LOG2=0 W_IN=14 ITER=22 W_FRAC=5 TW_ARCH=$arch TW_W=25 OUT_REORDER=1 FRAME_BUFFER_EN=$buffered] $rpt_dir $part
+}
+if {"reference" ni $argv} {puts "SYNTH_COMPARE_DONE"; return}
 # 3. MATLAB R2025a HDL Coder FFT (hdlfft)
 set hdl_files [lsort [glob "$root/build/hdlcoder/fftbench/*.v"]]
 synth_rtl_ooc "hdl_coder" "hdlfft" "clk" $hdl_files {} {} $rpt_dir $part
@@ -58,7 +58,7 @@ if {$dcp eq ""} {
 open_checkpoint $dcp
 create_clock -period 10.0 [get_ports aclk]
 report_utilization -file "$rpt_dir/xilinx_xfft_util.rpt"
-report_timing_summary -no_detailed_paths -file "$rpt_dir/xilinx_xfft_timing.rpt"
+report_timing_summary -delay_type min_max -max_paths 3 -file "$rpt_dir/xilinx_xfft_timing.rpt"
 close_design
 close_project
 puts "SYNTH_COMPARE_DONE"

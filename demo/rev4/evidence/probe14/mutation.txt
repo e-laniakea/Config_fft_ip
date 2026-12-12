@@ -1,0 +1,1 @@
+Detected one-bit mutation at frame 0, bin 0. 1535/1536 exact matches.

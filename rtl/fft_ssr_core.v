@@ -26,8 +26,8 @@ module fft_ssr_core #(
     parameter ITER        = 22,   // CORDIC micro-rotations
     parameter W_FRAC      = 5,    // fractional guard bits
     parameter CORD_G      = 4,    // CORDIC LSB guard bits
-    parameter TW_ARCH     = 0,    // twiddle: 0 = CORDIC (LUT), 1 = ROM + DSP48
-    parameter TW_W        = 25,   // TW_ARCH = 1: twiddle width
+    parameter TW_ARCH     = 0,    // twiddle: 0 = CORDIC (LUT), 1/2 = DSP48 with four/three multipliers
+    parameter TW_W        = 25,   // TW_ARCH = 1/2: twiddle width
     parameter BAW         = 7,    // memories with >= 2^BAW rows use block RAM
     parameter OUT_REORDER = 1     // 1: natural-order output, 0: bypass reorder
 )(
@@ -58,6 +58,9 @@ module fft_ssr_core #(
     localparam WR    = W_IN + 1 + NL;         // output
     localparam SLOT  = WMAX * P;
     localparam TWLAT = fp_twlat(TW_ARCH, ITER);
+    // Keep the 8..14-bit arithmetic bit-identical. For wider words protect
+    // coefficient precision at the full-quality TW_W / ITER settings.
+    localparam WIDE = (W_IN > 14);
 
     // =========================================================================
     // Master Control Logic
@@ -140,7 +143,7 @@ module fft_ssr_core #(
 
             fft_ssr_stage #(
                 .PL(PL), .CW(CW), .WI(WIN), .FPAD(FPD), .WO(WOUT),
-                .R(R), .AW(AW), .SH_LSB(SHL), .BAW(BAW)
+                .R(R), .AW(AW), .SH_LSB(SHL), .BAW(BAW), .WIDE(WIDE)
             ) u_stage (
                 .clk       (clk),
                 .ce        (ce),
@@ -161,7 +164,7 @@ module fft_ssr_core #(
 
                 fft_ssr_twiddle #(
                     .PL(PL), .CW(CW), .R(R), .POS(POS), .W(WOUT),
-                    .ITER(ITER), .G(CORD_G), .TW_ARCH(TW_ARCH), .TW_W(TW_W)
+                    .ITER(ITER), .G(CORD_G), .TW_ARCH(TW_ARCH), .TW_W(TW_W), .WIDE(WIDE)
                 ) u_tw (
                     .clk       (clk),
                     .ce        (ce),
@@ -265,6 +268,8 @@ module fft_ssr_core #(
     initial begin
         if (NL < 7 || NL > 11 || PL < 1 || PL > 3 || NL < 2*PL)
             $fatal(1, "fft_ssr_core: invalid geometry NL=%0d PL=%0d", NL, PL);
+        if (TW_ARCH < 0 || TW_ARCH > 2 || OUT_REORDER < 0 || OUT_REORDER > 1)
+            $fatal(1, "fft_ssr_core: invalid TW_ARCH=%0d OUT_REORDER=%0d",TW_ARCH,OUT_REORDER);
         if (W_IN < 8 || W_IN > 24 || ITER < 8 || ITER > 24 || W_FRAC < 0 || W_FRAC > 8 || TW_W < 8 || TW_W > 25)
             $fatal(1, "fft_ssr_core: invalid precision W_IN=%0d ITER=%0d W_FRAC=%0d TW_W=%0d", W_IN, ITER, W_FRAC, TW_W);
     end

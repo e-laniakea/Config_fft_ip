@@ -14,7 +14,7 @@
 //     theta = -(k_s * nu mod 2^NB) * 2^(24-NB)    (2*pi <-> 2^24)
 //   Lanes with k_s = 0 have theta = 0 and use a delay line (fft_ssr_delay).
 //   Rotator: TW_ARCH = 0 fft_ssr_cordic (LUT only, latency ITER + 3)
-//            TW_ARCH = 1 fft_ssr_cmult  (ROM + DSP48, latency 8)
+//            TW_ARCH = 1/2 fft_ssr_cmult  (ROM + DSP48, latency 8)
 // Compatible: Verilog-2001
 // =============================================================================
 module fft_ssr_twiddle #(
@@ -25,8 +25,9 @@ module fft_ssr_twiddle #(
     parameter W    = 18,    // data width
     parameter ITER = 22,
     parameter G    = 4,
-    parameter TW_ARCH = 0,  // 0 = CORDIC, 1 = ROM + DSP complex multiplier
-    parameter TW_W    = 25  // TW_ARCH = 1: twiddle width
+    parameter TW_ARCH = 0,  // 0 = CORDIC, 1/2 = four/three real products
+    parameter TW_W    = 25, // TW_ARCH = 1/2: twiddle width
+    parameter WIDE    = 0
 )(
     input  wire                  clk,
     input  wire                  ce,
@@ -42,6 +43,9 @@ module fft_ssr_twiddle #(
     localparam NB = POS + R;          // log2 of the twiddle period N_s
     localparam WZ = 24;
     localparam TWLAT = (TW_ARCH == 0) ? ITER + 3 : 8;
+    // 38 fractional bits leave four bits above the largest coherent
+    // 24-bit 2048-point tone (2^34). Explicit small widths remain exact.
+    localparam COEF_BITS = (WIDE && TW_W == 25) ? 40 : TW_W;
 
     // Stage-output beat position (idle between frames)
     reg [CW-1:0] t;
@@ -86,8 +90,8 @@ module fft_ssr_twiddle #(
                     .x_out     (y_re_flat[W*l +: W]),
                     .y_out     (y_im_flat[W*l +: W])
                 );
-            end else if (TW_ARCH == 1) begin : G_DSP
-                fft_ssr_cmult #(.W(W), .NB(NB), .TWW(TW_W)) u_cmul (
+            end else if (TW_ARCH == 1 || TW_ARCH == 2) begin : G_DSP
+                fft_ssr_cmult #(.W(W), .NB(NB), .TWW(COEF_BITS), .THREE_MULT(TW_ARCH == 2)) u_cmul (
                     .clk       (clk),
                     .ce        (ce),
                     .rst       (rst),
@@ -100,7 +104,7 @@ module fft_ssr_twiddle #(
                     .y_out     (y_im_flat[W*l +: W])
                 );
             end else begin : G_ROT
-                fft_ssr_cordic #(.W(W), .ITER(ITER), .G(G)) u_cord (
+                fft_ssr_cordic #(.W(W), .ITER(ITER), .G(G), .WIDE(WIDE && ITER >= 22)) u_cord (
                     .clk       (clk),
                     .ce        (ce),
                     .rst       (rst),

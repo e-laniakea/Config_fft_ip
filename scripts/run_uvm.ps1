@@ -1,11 +1,13 @@
 param(
     [string]$TestName = "fft_full_regression_test",
-    [int]$NLog2 = 7,
-    [int]$PLog2 = 0,
-    [int]$TwArch = 0,
-    [int]$OutReorder = 1,
+    [ValidateRange(7,11)][int]$NLog2 = 7,
+    [ValidateRange(0,3)][int]$PLog2 = 0,
+    [ValidateRange(0,2)][int]$TwArch = 0,
+    [ValidateRange(0,1)][int]$OutReorder = 1,
     [string]$ExtraPlusArgs = "",
-    [string]$LogFile = "build/uvm.log"
+    [string]$LogFile = "build/uvm.log",
+    [ValidateRange(8,24)][int]$WIn = 14,
+    [ValidateRange(0,1)][int]$FrameBufferEn = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -30,7 +32,10 @@ if ($env:FFT_GCC_BIN -and (Test-Path $env:FFT_GCC_BIN)) {
 
 $simroot = Split-Path (Split-Path (Get-Command vlog).Source)
 $lib = 'build/msim'
-if (!(Test-Path $lib)) { vlib $lib }
+if (!(Test-Path $lib)) {
+    vlib $lib
+    if ($LASTEXITCODE) { throw 'ModelSim library creation failed' }
+}
 
 vlog -work $lib '+incdir+rtl/include' (Get-ChildItem 'rtl/*.v').FullName
 if ($LASTEXITCODE) { throw 'RTL compile failed' }
@@ -42,6 +47,7 @@ if ($LASTEXITCODE) { throw 'UVM compile failed' }
 
 $vsimArgs = @('-c', '-lib', $lib, 'uvm_tb_top',
     "-gN_LOG2=$NLog2", "-gP_LOG2=$PLog2", "-gTW_ARCH=$TwArch", "-gOUT_REORDER=$OutReorder",
+    "-gW_IN=$WIn", "-gFRAME_BUFFER_EN=$FrameBufferEn",
     "+UVM_TESTNAME=$TestName", '-l', $LogFile)
 if ($ExtraPlusArgs) {
     $vsimArgs += ($ExtraPlusArgs -split '\s+')
@@ -51,10 +57,12 @@ $vsimArgs += @('-do', 'run -all; quit -f')
 & vsim @vsimArgs
 if ($LASTEXITCODE) { throw "vsim failed with exit code $LASTEXITCODE" }
 
-if (!(Select-String -Path $LogFile -Pattern '\[PASS\]')) {
-    throw "UVM PASS message not found in $LogFile"
-}
-if (Select-String -Path $LogFile -Pattern 'misaligned|AXIS_ASSERT|UVM_(FATAL|ERROR)\s*:\s*[1-9]') {
+if (Select-String -LiteralPath $LogFile -Pattern 'misaligned|outside valid_out|AXIS_ASSERT|\*\* (Error|Fatal)|UVM_(FATAL|ERROR)\s*:\s*[1-9]') {
     throw "UVM reported errors/assertions in $LogFile"
 }
-Write-Host "UVM PASSED: test=$TestName N_LOG2=$NLog2 P_LOG2=$PLog2 TW_ARCH=$TwArch log=$LogFile"
+foreach ($required in @('\[PASS\] UVM .* PASSED', 'UVM_ERROR\s*:\s*0\s*$', 'UVM_FATAL\s*:\s*0\s*$')) {
+    if (!(Select-String -LiteralPath $LogFile -Pattern $required)) {
+        throw "Missing UVM PASS or clean report summary in $LogFile"
+    }
+}
+Write-Host "UVM PASSED: test=$TestName N_LOG2=$NLog2 P_LOG2=$PLog2 W_IN=$WIn TW_ARCH=$TwArch OUT_REORDER=$OutReorder FRAME_BUFFER_EN=$FrameBufferEn log=$LogFile"

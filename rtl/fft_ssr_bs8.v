@@ -21,7 +21,8 @@
 // =============================================================================
 module fft_ssr_bs8 #(
     parameter WI = 15,
-    parameter WO = 18
+    parameter WO = 18,
+    parameter WIDE = 0
 )(
     input  wire             clk,
     input  wire             ce,
@@ -79,10 +80,10 @@ module fft_ssr_bs8 #(
 
     wire signed [WO-1:0] w13r, w13i, w33r, w33i;
 
-    fft_ssr_csd_w8 #(.W(WO), .K(1)) u_tw_s1_l1 (
+    fft_ssr_csd_w8 #(.W(WO), .K(1), .WIDE(WIDE)) u_tw_s1_l1 (
         .clk (clk), .ce (ce), .x_re (u1r[1]), .x_im (u1i[1]), .y_re (w13r), .y_im (w13i)
     );
-    fft_ssr_csd_w8 #(.W(WO), .K(3)) u_tw_s3_l1 (
+    fft_ssr_csd_w8 #(.W(WO), .K(3), .WIDE(WIDE)) u_tw_s3_l1 (
         .clk (clk), .ce (ce), .x_re (u1r[3]), .x_im (u1i[3]), .y_re (w33r), .y_im (w33i)
     );
 

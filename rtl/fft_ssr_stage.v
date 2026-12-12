@@ -29,7 +29,8 @@ module fft_ssr_stage #(
     parameter R      = 3,    // radix bits of the butterfly (<= PL)
     parameter AW     = 8,    // rows per bank = 2^AW
     parameter SH_LSB = 5,    // cycle_cnt LSB of the swapped digit
-    parameter BAW    = 7     // block RAM from 2^BAW rows up
+    parameter BAW    = 7,    // block RAM from 2^BAW rows up
+    parameter WIDE   = 0
 )(
     input  wire                  clk,
     input  wire                  ce,
@@ -148,7 +149,7 @@ module fft_ssr_stage #(
         end
     endgenerate
 
-    fft_ssr_bs #(.PL(PL), .R(R), .WI(WB), .WO(WO)) u_bs (
+    fft_ssr_bs #(.PL(PL), .R(R), .WI(WB), .WO(WO), .WIDE(WIDE)) u_bs (
         .clk       (clk),
         .ce        (ce),
         .x_re_flat (bs_re),

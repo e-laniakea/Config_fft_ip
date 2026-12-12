@@ -16,7 +16,8 @@
 // =============================================================================
 module fft_ssr_csd_w8 #(
     parameter W = 18,
-    parameter K = 1
+    parameter K = 1,
+    parameter WIDE = 0
 )(
     input  wire                clk,
     input  wire                ce,
@@ -25,8 +26,9 @@ module fft_ssr_csd_w8 #(
     output reg  signed [W-1:0] y_re,
     output reg  signed [W-1:0] y_im
 );
-    localparam WP = W + 26;
-    localparam [WP-1:0] RND = {{(WP-1){1'b0}}, 1'b1} << 23;
+    localparam EXTRA = WIDE ? 16 : 0;
+    localparam WP = W + 26 + EXTRA;
+    localparam [WP-1:0] RND = {{(WP-1){1'b0}}, 1'b1} << (23 + EXTRA);
 
     reg signed [W:0] u, v;
 
@@ -42,8 +44,18 @@ module fft_ssr_csd_w8 #(
         end
     end
 
-    wire signed [WP-1:0] ue = u;
-    wire signed [WP-1:0] ve = v;
+    wire signed [WP-1:0] ux = u;
+    wire signed [WP-1:0] vx = v;
+    wire signed [WP-1:0] ue = ux <<< EXTRA;
+    wire signed [WP-1:0] ve = vx <<< EXTRA;
+    // round(2^40/sqrt(2)) = 11863283 * 65536 + 13306.
+    function signed [WP-1:0] tail;
+        input signed [WP-1:0] x;
+        begin
+            tail = (x <<< 14) - (x <<< 12) + (x <<< 10) - (x <<< 3) + (x <<< 1);
+        end
+    endfunction
+    reg signed [WP-1:0] u_pd, v_pd;
     reg  signed [WP-1:0] u_pa, u_pb, u_pc, v_pa, v_pb, v_pc;
 
     always @(posedge clk) begin
@@ -54,16 +66,18 @@ module fft_ssr_csd_w8 #(
             v_pa <= (ve <<< 24) - (ve <<< 22) - (ve <<< 20) + (ve <<< 18);
             v_pb <= (ve <<< 16) + (ve <<< 10) + (ve <<< 8);
             v_pc <= RND - (ve <<< 4) + (ve <<< 2) - ve;
+            u_pd <= WIDE ? tail(ux) : 0;
+            v_pd <= WIDE ? tail(vx) : 0;
         end
     end
 
-    wire signed [WP-1:0] u_sum = u_pa + u_pb + u_pc;
-    wire signed [WP-1:0] v_sum = v_pa + v_pb + v_pc;
+    wire signed [WP-1:0] u_sum = u_pa + u_pb + u_pc + u_pd;
+    wire signed [WP-1:0] v_sum = v_pa + v_pb + v_pc + v_pd;
 
     always @(posedge clk) begin
         if (ce) begin
-            y_re <= u_sum[24 +: W];
-            y_im <= v_sum[24 +: W];
+            y_re <= u_sum[24+EXTRA +: W];
+            y_im <= v_sum[24+EXTRA +: W];
         end
     end
 

@@ -15,7 +15,8 @@ module fft_ssr_bs #(
     parameter PL = 3,     // log2 lanes
     parameter R  = 3,     // log2 radix (1..3, <= PL)
     parameter WI = 15,
-    parameter WO = 18
+    parameter WO = 18,
+    parameter WIDE = 0
 )(
     input  wire                 clk,
     input  wire                 ce,
@@ -32,7 +33,7 @@ module fft_ssr_bs #(
     generate
         for (g = 0; g < NG; g = g + 1) begin : GRP
             if (R == 3) begin : G_BS8
-                fft_ssr_bs8 #(.WI(WI), .WO(WO)) u_bs8 (
+                fft_ssr_bs8 #(.WI(WI), .WO(WO), .WIDE(WIDE)) u_bs8 (
                     .clk       (clk),
                     .ce        (ce),
                     .x_re_flat (x_re_flat[WI*8*g +: WI*8]),

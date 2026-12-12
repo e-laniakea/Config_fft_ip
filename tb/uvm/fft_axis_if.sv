@@ -39,29 +39,29 @@ interface fft_axis_if (input bit clk);
             prev_m_user  <= 1'b0;
         end else if (assertions_en) begin
             if ($isunknown(s_axis_tready))
-                $error("%0t [AXIS_ASSERT] s_axis_tready is X/Z", $time);
+                uvm_pkg::uvm_report_error("AXIS_ASSERT", "s_axis_tready is X/Z");
             if ($isunknown(m_axis_tvalid))
-                $error("%0t [AXIS_ASSERT] m_axis_tvalid is X/Z", $time);
+                uvm_pkg::uvm_report_error("AXIS_ASSERT", "m_axis_tvalid is X/Z");
 
             if (m_axis_tvalid === 1'b1) begin
                 if ($isunknown(m_axis_tdata))
-                    $error("%0t [AXIS_ASSERT] m_axis_tdata has X/Z while tvalid=1", $time);
+                    uvm_pkg::uvm_report_error("AXIS_ASSERT", "m_axis_tdata has X/Z while tvalid=1");
                 if ($isunknown(m_axis_tlast))
-                    $error("%0t [AXIS_ASSERT] m_axis_tlast is X/Z while tvalid=1", $time);
+                    uvm_pkg::uvm_report_error("AXIS_ASSERT", "m_axis_tlast is X/Z while tvalid=1");
                 if ($isunknown(m_axis_tuser))
-                    $error("%0t [AXIS_ASSERT] m_axis_tuser is X/Z while tvalid=1", $time);
+                    uvm_pkg::uvm_report_error("AXIS_ASSERT", "m_axis_tuser is X/Z while tvalid=1");
             end
 
             // AXI4-Stream Master payload stability while stalled (tvalid && !tready)
             if (prev_m_valid && !prev_m_ready) begin
                 if (m_axis_tvalid !== 1'b1)
-                    $error("%0t [AXIS_ASSERT] m_axis_tvalid dropped before tready", $time);
+                    uvm_pkg::uvm_report_error("AXIS_ASSERT", "m_axis_tvalid dropped before tready");
                 if (m_axis_tdata !== prev_m_data)
-                    $error("%0t [AXIS_ASSERT] m_axis_tdata changed while stalled", $time);
+                    uvm_pkg::uvm_report_error("AXIS_ASSERT", "m_axis_tdata changed while stalled");
                 if (m_axis_tlast !== prev_m_last)
-                    $error("%0t [AXIS_ASSERT] m_axis_tlast changed while stalled", $time);
+                    uvm_pkg::uvm_report_error("AXIS_ASSERT", "m_axis_tlast changed while stalled");
                 if (m_axis_tuser !== prev_m_user)
-                    $error("%0t [AXIS_ASSERT] m_axis_tuser changed while stalled", $time);
+                    uvm_pkg::uvm_report_error("AXIS_ASSERT", "m_axis_tuser changed while stalled");
             end
 
             prev_m_valid <= (m_axis_tvalid === 1'b1);

@@ -1,0 +1,28 @@
+fft_ssr_cmult THREE_MULT=0/1 vs integer reference, latency=8, seed=54771
+W NB TWW cycles checked_outputs held_valid_cycles reset_cycles
+10 11 8 13516 12616 387 14
+10 11 25 13514 12612 413 6
+18 11 8 13516 12621 409 11
+18 11 25 13514 12629 370 12
+23 11 8 13516 12590 374 13
+23 11 25 13514 12558 411 11
+31 11 8 13516 12563 407 12
+31 11 25 13516 12632 397 9
+43 11 8 13516 12599 398 14
+43 11 25 13516 12642 414 10
+44 11 8 13516 12618 408 11
+44 11 25 13516 12579 396 15
+43 2 18 2314 1418 386 11
+43 3 18 2532 1620 419 8
+43 4 18 2964 2056 408 10
+43 5 18 3436 2546 399 10
+43 6 18 3596 2657 403 13
+43 7 18 3916 2975 387 10
+43 8 18 4556 3691 385 9
+43 9 18 5836 4917 390 10
+43 10 18 8396 7450 398 13
+Detected mutation: narrow pre-adder
+Detected mutation: wrong imaginary sign
+Detected mutation: misaligned product
+Detected mutation: shared rounding fault
+PASS 21 configurations, 180589 outputs, 4 mutations detected

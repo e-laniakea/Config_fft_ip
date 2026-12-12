@@ -28,6 +28,9 @@ package fft_uvm_pkg;
         STIM_FILE        = 6
     } fft_stim_e;
 
+    // Largest legal WO = 24 + 1 + log2(2048). Keep X/Z until checked.
+    typedef logic signed [35:0] fft_sample_t;
+
     function automatic string stim_name(fft_stim_e s);
         case (s)
             STIM_IMPULSE     : return "impulse";
@@ -52,6 +55,7 @@ package fft_uvm_pkg;
         int WO           = 22;
         int OUT_REORDER  = 1;
         int bp_pct       = 0;
+        fft_stim_e active_stim = STIM_FILE;
         real tol_lsb     = 4.0;
         real min_sqnr_db = 95.0;
         string dump_file = "";
@@ -59,6 +63,32 @@ package fft_uvm_pkg;
 
         function new(string name = "fft_cfg");
             super.new(name);
+        endfunction
+
+        // Native AXIS stream index -> DFT bin. The serial wrapper emits both
+        // lanes of an internal two-lane core. Track which k bits each lane
+        // carries through the mixed-radix swaps independently of the RTL.
+        function int decode_bin(int out_idx);
+            int pc = (P == 1) ? 1 : $clog2(P);
+            int cw = $clog2(N) - pc;
+            int middle = cw - pc;
+            int cycle = out_idx >> pc;
+            int result = (out_idx & ((1 << pc) - 1)) << cw;
+            int lane_bit[3];
+            int remaining = middle;
+            if (OUT_REORDER) return out_idx;
+            for (int b = 0; b < pc; b++) lane_bit[b] = b;
+            while (remaining > 0) begin
+                int radix_bits = ((remaining - 1) % pc) + 1;
+                for (int b = 0; b < radix_bits; b++) begin
+                    result[lane_bit[b]] = cycle[remaining - radix_bits + b];
+                    lane_bit[b] = cw - remaining + b;
+                end
+                remaining -= radix_bits;
+            end
+            for (int b = 0; b < pc; b++)
+                result[lane_bit[b]] = cycle[middle + b];
+            return result;
         endfunction
     endclass
 
@@ -74,8 +104,10 @@ package fft_uvm_pkg;
         int        bubble_pct;
         int        bp_pct;
         int        abort_after_beats; // > 0 stops driving mid-frame for reset test
-        int signed re[];
-        int signed im[];
+        fft_sample_t re[];
+        fft_sample_t im[];
+        int        bubble_cycles;
+        int        stall_cycles;
         longint    start_cycle;
         longint    end_cycle;
 
@@ -105,6 +137,8 @@ package fft_uvm_pkg;
             pre_gap           = rhs_t.pre_gap;
             bubble_pct        = rhs_t.bubble_pct;
             bp_pct            = rhs_t.bp_pct;
+            bubble_cycles     = rhs_t.bubble_cycles;
+            stall_cycles      = rhs_t.stall_cycles;
             abort_after_beats = rhs_t.abort_after_beats;
             start_cycle       = rhs_t.start_cycle;
             end_cycle         = rhs_t.end_cycle;
@@ -208,6 +242,7 @@ package fft_uvm_pkg;
                     seq_item_port.get_next_item(req);
                 has_prefetched = 1'b0;
                 cfg.bp_pct = req.bp_pct;
+                cfg.active_stim = req.stim_type;
                 M = req.N / cfg.P;
                 beats_to_send = (req.abort_after_beats > 0 && req.abort_after_beats < M)
                               ? req.abort_after_beats : M;
@@ -315,6 +350,7 @@ package fft_uvm_pkg;
         uvm_analysis_port #(fft_frame_item) ap;
 
         int cur_beat = 0;
+        int gap_cycles = -1;  // no preceding frame after reset
         fft_frame_item cur_item;
         longint cyc = 0;
 
@@ -333,6 +369,7 @@ package fft_uvm_pkg;
 
         function void clear_partial();
             cur_beat = 0;
+            gap_cycles = -1;
             cur_item = null;
         endfunction
 
@@ -346,11 +383,21 @@ package fft_uvm_pkg;
                     continue;
                 end
                 M = cfg.N / cfg.P;
+                if (!b.s_axis_tvalid) begin
+                    if (cur_beat != 0) cur_item.bubble_cycles++;
+                    else if (gap_cycles >= 0) gap_cycles++;
+                end
                 if (b.s_axis_tvalid && b.s_axis_tready) begin
+                    // The wrapper samples the direction only on the first beat.
+                    if ($isunknown({b.s_axis_tdata, b.s_axis_tlast}) ||
+                        (cur_beat == 0 && $isunknown(b.s_axis_tuser)))
+                        `uvm_fatal("IN_MON", "Accepted input contains X/Z")
                     if (cur_beat == 0) begin
                         cur_item = fft_frame_item::type_id::create("mon_in_item");
                         cur_item.N           = cfg.N;
                         cur_item.is_ifft     = b.s_axis_tuser;
+                        cur_item.stim_type   = cfg.active_stim;
+                        cur_item.pre_gap     = gap_cycles;
                         cur_item.start_cycle = cyc;
                         cur_item.re          = new[cfg.N];
                         cur_item.im          = new[cfg.N];
@@ -358,14 +405,12 @@ package fft_uvm_pkg;
                     for (int l = 0; l < cfg.P; l++) begin
                         int idx = cur_beat * cfg.P + l;
                         int base_bit = 2 * cfg.W_IN * l;
-                        logic signed [31:0] r_ext = '0;
-                        logic signed [31:0] i_ext = '0;
+                        fft_sample_t r_ext = {36{b.s_axis_tdata[base_bit + cfg.W_IN - 1]}};
+                        fft_sample_t i_ext = {36{b.s_axis_tdata[base_bit + 2*cfg.W_IN - 1]}};
                         for (int k = 0; k < cfg.W_IN; k++) begin
                             r_ext[k] = b.s_axis_tdata[base_bit + k];
                             i_ext[k] = b.s_axis_tdata[base_bit + cfg.W_IN + k];
                         end
-                        if (r_ext[cfg.W_IN-1]) for (int k = cfg.W_IN; k < 32; k++) r_ext[k] = 1'b1;
-                        if (i_ext[cfg.W_IN-1]) for (int k = cfg.W_IN; k < 32; k++) i_ext[k] = 1'b1;
                         cur_item.re[idx] = r_ext;
                         cur_item.im[idx] = i_ext;
                     end
@@ -376,6 +421,7 @@ package fft_uvm_pkg;
                         cur_item.end_cycle = cyc;
                         ap.write(cur_item);
                         cur_beat = 0;
+                        gap_cycles = 0;
                     end
                 end
             end
@@ -393,6 +439,7 @@ package fft_uvm_pkg;
 
         int cur_beat = 0;
         int total_frames = 0;
+        int stall_cycles = 0;
         fft_frame_item cur_item;
         longint cyc = 0;
         longint first_out_cyc = -1;
@@ -417,6 +464,7 @@ package fft_uvm_pkg;
 
         function void clear_partial();
             cur_beat = 0;
+            stall_cycles = 0;
             cur_item = null;
         endfunction
 
@@ -435,7 +483,10 @@ package fft_uvm_pkg;
                     continue;
                 end
                 M = cfg.N / cfg.P;
+                if (b.m_axis_tvalid && !b.m_axis_tready) stall_cycles++;
                 if (b.m_axis_tvalid && b.m_axis_tready) begin
+                    if ($isunknown({b.m_axis_tdata, b.m_axis_tuser, b.m_axis_tlast}))
+                        `uvm_fatal("OUT_MON", "Accepted output contains X/Z")
                     if (first_out_cyc < 0) first_out_cyc = cyc;
                     if (cur_beat == 0) begin
                         cur_item = fft_frame_item::type_id::create("mon_out_item");
@@ -451,16 +502,15 @@ package fft_uvm_pkg;
                     for (int l = 0; l < cfg.P; l++) begin
                         int idx = cur_beat * cfg.P + l;
                         int base_bit = 2 * cfg.WO * l;
-                        logic signed [31:0] r_ext = '0;
-                        logic signed [31:0] i_ext = '0;
+                        fft_sample_t r_ext = {36{b.m_axis_tdata[base_bit + cfg.WO - 1]}};
+                        fft_sample_t i_ext = {36{b.m_axis_tdata[base_bit + 2*cfg.WO - 1]}};
                         for (int k = 0; k < cfg.WO; k++) begin
                             r_ext[k] = b.m_axis_tdata[base_bit + k];
                             i_ext[k] = b.m_axis_tdata[base_bit + cfg.WO + k];
                         end
-                        if (r_ext[cfg.WO-1]) for (int k = cfg.WO; k < 32; k++) r_ext[k] = 1'b1;
-                        if (i_ext[cfg.WO-1]) for (int k = cfg.WO; k < 32; k++) i_ext[k] = 1'b1;
                         cur_item.re[idx] = r_ext;
                         cur_item.im[idx] = i_ext;
+                        // Preserve wire order and all signed bits in the benchmark dump.
                         if (dump_fd) $fdisplay(dump_fd, "%0d %0d", r_ext, i_ext);
                     end
 
@@ -471,8 +521,10 @@ package fft_uvm_pkg;
                     if (cur_beat == M) begin
                         cur_item.end_cycle = cyc;
                         cur_item.frame_id  = total_frames++;
+                        cur_item.stall_cycles = stall_cycles;
                         ap.write(cur_item);
                         cur_beat = 0;
+                        stall_cycles = 0;
                     end
                 end
             end
@@ -516,6 +568,7 @@ package fft_uvm_pkg;
         `uvm_component_utils(fft_scoreboard)
         uvm_analysis_imp_in  #(fft_frame_item, fft_scoreboard) imp_in;
         uvm_analysis_imp_out #(fft_frame_item, fft_scoreboard) imp_out;
+        uvm_analysis_port    #(fft_frame_item) checked_ap;
         fft_cfg cfg;
 
         fft_frame_item exp_q[$];
@@ -529,6 +582,7 @@ package fft_uvm_pkg;
             super.new(name, parent);
             imp_in  = new("imp_in", this);
             imp_out = new("imp_out", this);
+            checked_ap = new("checked_ap", this);
         endfunction
 
         function void build_phase(uvm_phase phase);
@@ -561,8 +615,8 @@ package fft_uvm_pkg;
                     real ang = dir * 2.0 * pi * k * n / N;
                     real c = $cos(ang);
                     real s = $sin(ang);
-                    real xr = exp.re[n];
-                    real xi = exp.im[n];
+                    real xr = real'($signed(exp.re[n]));
+                    real xi = real'($signed(exp.im[n]));
                     sr += xr * c - xi * s;
                     si += xr * s + xi * c;
                 end
@@ -595,11 +649,12 @@ package fft_uvm_pkg;
             compute_golden_dft(exp, g_re, g_im);
 
             for (int k = 0; k < act.N; k++) begin
-                real dr = real'(act.re[k]) - g_re[k];
-                real di = real'(act.im[k]) - g_im[k];
+                int bin_idx = cfg.decode_bin(k);
+                real dr = real'($signed(act.re[k])) - g_re[bin_idx];
+                real di = real'($signed(act.im[k])) - g_im[bin_idx];
                 real mag_sq = dr*dr + di*di;
                 real mag = $sqrt(mag_sq);
-                sig_pow += g_re[k]*g_re[k] + g_im[k]*g_im[k];
+                sig_pow += g_re[bin_idx]*g_re[bin_idx] + g_im[bin_idx]*g_im[bin_idx];
                 err_pow += mag_sq;
                 if (mag > peak_err) peak_err = mag;
             end
@@ -623,6 +678,8 @@ package fft_uvm_pkg;
                 `uvm_error("SB", $sformatf("Frame %0d SQNR %0.2f dB below min %0.2f dB", checked_frames, sqnr_db, cfg.min_sqnr_db))
 
             checked_frames++;
+            exp.stall_cycles = act.stall_cycles;
+            checked_ap.write(exp);
         endfunction
 
         task wait_all_done(int timeout_cycles = 50000);
@@ -646,7 +703,7 @@ package fft_uvm_pkg;
                 if (lfd) begin
                     $fdisplay(lfd, "%0d", first_out_cyc - first_in_cyc);
                     $fclose(lfd);
-                end
+                end else `uvm_error("IO", $sformatf("Cannot open latency file %s", cfg.lat_file))
             end
             `uvm_info("SB_SUMMARY", $sformatf(
                 "Checked %0d frames | Worst finite SQNR=%0.2f dB | Worst peak error=%0.3f LSB",
@@ -662,8 +719,10 @@ package fft_uvm_pkg;
         bit        cov_ifft;
         fft_stim_e cov_stim;
         bit        cov_gap;
+        bit        has_previous;
         bit        cov_bubbles;
         bit        cov_bp;
+        int        frames, gapped_frames, bubbly_frames, stalled_frames;
 
         covergroup cg_frame;
             cp_dir: coverpoint cov_ifft {
@@ -678,7 +737,7 @@ package fft_uvm_pkg;
                 bins noise       = {STIM_NOISE};
                 bins dc          = {STIM_DC};
             }
-            cp_gap: coverpoint cov_gap {
+            cp_gap: coverpoint cov_gap iff (has_previous) {
                 bins back_to_back = {1'b0};
                 bins gapped       = {1'b1};
             }
@@ -702,15 +761,22 @@ package fft_uvm_pkg;
             if (t.stim_type == STIM_FILE) return;
             cov_ifft    = t.is_ifft;
             cov_stim    = t.stim_type;
+            has_previous = (t.pre_gap >= 0);
             cov_gap     = (t.pre_gap > 0);
-            cov_bubbles = (t.bubble_pct > 0);
-            cov_bp      = (t.bp_pct > 0);
+            cov_bubbles = (t.bubble_cycles > 0);
+            cov_bp      = (t.stall_cycles > 0);
+            frames++;
+            if (cov_gap) gapped_frames++;
+            if (cov_bubbles) bubbly_frames++;
+            if (cov_bp) stalled_frames++;
             cg_frame.sample();
         endfunction
 
         function void report_phase(uvm_phase phase);
             super.report_phase(phase);
-            `uvm_info("COV", $sformatf("Functional coverage = %0.2f%%", cg_frame.get_inst_coverage()), UVM_LOW)
+            if (frames > 0)
+                `uvm_info("COV", $sformatf("Functional coverage = %0.2f%% | Observed %0d frames: gaps=%0d bubbles=%0d stalls=%0d",
+                    cg_frame.get_inst_coverage(), frames, gapped_frames, bubbly_frames, stalled_frames), UVM_LOW)
         endfunction
     endclass
 
@@ -738,6 +804,7 @@ package fft_uvm_pkg;
             super.connect_phase(phase);
             agt.in_mon.ap.connect(sb.imp_in);
             agt.out_mon.ap.connect(sb.imp_out);
+            sb.checked_ap.connect(cov.analysis_export);
         endfunction
 
         function void reset_state();
@@ -754,7 +821,6 @@ package fft_uvm_pkg;
     class fft_regression_seq extends uvm_sequence #(fft_frame_item);
         `uvm_object_utils(fft_regression_seq)
         fft_cfg cfg;
-        fft_coverage cov;
 
         function new(string name = "fft_regression_seq");
             super.new(name);
@@ -769,7 +835,6 @@ package fft_uvm_pkg;
             req.bubble_pct        = bub;
             req.bp_pct            = bp;
             req.abort_after_beats = abort_beats;
-            if (cov != null && abort_beats == 0) cov.write(req);
             finish_item(req);
         endtask
 
@@ -828,7 +893,8 @@ package fft_uvm_pkg;
                 req.is_ifft    = d[0];
                 req.pre_gap    = 0;
                 req.bubble_pct = 0;
-                req.bp_pct     = 0;
+                // Keep the responder active until the final output drains.
+                req.bp_pct     = d ? 25 : 0;
                 finish_item(req);
             end
         endtask
@@ -846,12 +912,16 @@ package fft_uvm_pkg;
 
         task body();
             int fd = $fopen(in_file, "r");
+            int inverse_at = n_frames;
             if (!fd) `uvm_fatal("IO", $sformatf("Cannot open %s", in_file))
+            void'($value$plusargs("IFFT_AT=%d", inverse_at));
+            if (inverse_at < 0 || inverse_at > n_frames)
+                `uvm_fatal("CFG", "IFFT_AT must name a frame boundary")
             for (int fr = 0; fr < n_frames; fr++) begin
                 fft_frame_item req = fft_frame_item::type_id::create($sformatf("bench_%0d", fr));
                 start_item(req);
                 req.N          = cfg.N;
-                req.is_ifft    = 1'b0;
+                req.is_ifft    = (fr >= inverse_at);
                 req.stim_type  = STIM_FILE;
                 req.pre_gap    = 0;
                 req.bubble_pct = 0;
@@ -859,9 +929,12 @@ package fft_uvm_pkg;
                 req.re         = new[cfg.N];
                 req.im         = new[cfg.N];
                 for (int n = 0; n < cfg.N; n++) begin
-                    int r, j;
+                    fft_sample_t r, j;
+                    int limit = 1 << (cfg.W_IN - 1);
                     if ($fscanf(fd, "%d %d", r, j) != 2)
                         `uvm_fatal("IO", $sformatf("Short read in %s at frame %0d sample %0d", in_file, fr, n))
+                    if ($isunknown({r,j}) || r < -limit || r >= limit || j < -limit || j >= limit)
+                        `uvm_fatal("IO", $sformatf("Invalid %0d-bit sample in %s at frame %0d sample %0d", cfg.W_IN, in_file, fr, n))
                     req.re[n] = r;
                     req.im[n] = j;
                 end
@@ -879,6 +952,7 @@ package fft_uvm_pkg;
         fft_env env;
         fft_cfg cfg;
         virtual fft_axis_if b;
+        int expected_frames;
 
         function new(string name, uvm_component parent);
             super.new(name, parent);
@@ -902,6 +976,18 @@ package fft_uvm_pkg;
             uvm_config_db#(fft_cfg)::set(this, "*", "cfg", cfg);
             env = fft_env::type_id::create("env", this);
         endfunction
+
+        // Report runs bottom-up, after the scoreboard has checked its queue.
+        function void report_phase(uvm_phase phase);
+            uvm_report_server server = uvm_report_server::get_server();
+            super.report_phase(phase);
+            if (env.sb.checked_frames != expected_frames)
+                `uvm_error("TEST", $sformatf("Expected %0d frames, checked %0d", expected_frames, env.sb.checked_frames))
+            if (env.agt.in_mon.cur_beat || env.agt.out_mon.cur_beat)
+                `uvm_error("TEST", "Partial input or output frame remains at end of test")
+            if (server.get_severity_count(UVM_ERROR) == 0 && server.get_severity_count(UVM_FATAL) == 0)
+                `uvm_info("PASS", $sformatf("UVM %s PASSED (%0d frames verified)", get_type_name(), env.sb.checked_frames), UVM_LOW)
+        endfunction
     endclass
 
     // -------------------------------------------------------------------------
@@ -919,6 +1005,7 @@ package fft_uvm_pkg;
             fft_partial_seq    pseq;
             fft_post_reset_seq rseq;
             phase.raise_objection(this);
+            expected_frames = 14;
 
             wait (b.rst === 1'b0);
             repeat (2) @(posedge b.clk);
@@ -926,7 +1013,6 @@ package fft_uvm_pkg;
             // Phase 1: 12-frame mixed FFT/IFFT, gap, bubble, and backpressure regression
             seq     = fft_regression_seq::type_id::create("seq");
             seq.cfg = cfg;
-            seq.cov = env.cov;
             seq.start(env.agt.sqr);
             env.sb.wait_all_done(200000);
 
@@ -949,7 +1035,6 @@ package fft_uvm_pkg;
             rseq.start(env.agt.sqr);
             env.sb.wait_all_done(50000);
 
-            `uvm_info("PASS", $sformatf("UVM full regression PASSED (%0d frames verified)", env.sb.checked_frames), UVM_LOW)
             phase.drop_objection(this);
         endtask
     endclass
@@ -971,6 +1056,8 @@ package fft_uvm_pkg;
             phase.raise_objection(this);
             void'($value$plusargs("IN_FILE=%s", in_f));
             void'($value$plusargs("N_FRAMES=%d", nf));
+            if (nf <= 0) `uvm_fatal("CFG", "N_FRAMES must be positive")
+            expected_frames = nf;
 
             wait (b.rst === 1'b0);
             repeat (2) @(posedge b.clk);
@@ -982,8 +1069,49 @@ package fft_uvm_pkg;
             seq.start(env.agt.sqr);
 
             env.sb.wait_all_done(100000);
-            `uvm_info("PASS", $sformatf("UVM benchmark PASSED (%0d frames verified)", env.sb.checked_frames), UVM_LOW)
             phase.drop_objection(this);
         endtask
+    endclass
+
+    // Only the four explicitly reduced-precision experiments use this test.
+    // The standard benchmark and full regression keep the 4 LSB / 95 dB gates.
+    // The external runner additionally requires exact integer model agreement.
+    class fft_resolution_test extends fft_benchmark_test;
+        `uvm_component_utils(fft_resolution_test)
+        function new(string name, uvm_component parent);
+            super.new(name, parent);
+        endfunction
+        function void build_phase(uvm_phase phase);
+            int a, it, tw, f;
+            real amplitude, rms_budget, coeff_error;
+            super.build_phase(phase);
+            if (!uvm_config_db#(int)::get(this,"","TW_ARCH",a) ||
+                !uvm_config_db#(int)::get(this,"","ITER",it) ||
+                !uvm_config_db#(int)::get(this,"","TW_W",tw) ||
+                !uvm_config_db#(int)::get(this,"","W_FRAC",f))
+                `uvm_fatal("CFG", "Missing precision settings")
+            if (cfg.N != 128 || cfg.P != 1 || !cfg.OUT_REORDER)
+                `uvm_fatal("CFG", "Resolution tests require natural 128x1")
+            amplitude = (1 << (cfg.W_IN - 1)) - 1;
+            if (cfg.W_IN == 8 && a == 0 && it == 22 && tw == 25 && f == 5) begin
+                // One output LSB rms at the full-scale tone, 4 LSB peak unchanged.
+                rms_budget = 1.0;
+            end else if (cfg.W_IN == 14 && a == 0 && it == 22 && tw == 25 && f == 0) begin
+                // Unit-LSB stage errors propagated by the remaining butterflies.
+                rms_budget = $sqrt(126.0);
+                cfg.tol_lsb = 126.0;
+            end else if (cfg.W_IN == 14 && f == 5 &&
+                         ((a == 0 && it == 8 && tw == 25) ||
+                          (a == 1 && it == 22 && tw == 8))) begin
+                // Five nontrivial radix-2 stages. Include finite CORDIC gain.
+                coeff_error = (a == 0) ? 1.0/128.0 + 0.000011 : $sqrt(0.5)/64.0;
+                cfg.tol_lsb = (amplitude+1.0)*128.0*($pow(1.0+coeff_error,5.0)-1.0)+5.0;
+                rms_budget = cfg.tol_lsb / $sqrt(128.0);
+            end else begin
+                `uvm_fatal("CFG", "Use the standard test for this configuration")
+            end
+            cfg.min_sqnr_db = 20.0*$log10(amplitude*$sqrt(128.0)/rms_budget);
+            `uvm_info("RESOLUTION", $sformatf("Characterization only. Peak <= %0.3f, SQNR >= %0.3f dB",cfg.tol_lsb,cfg.min_sqnr_db), UVM_LOW)
+        endfunction
     endclass
 endpackage

@@ -1,0 +1,14 @@
+Simulator modelsim. All times in rising-edge clock intervals.
+Latency from accepted first input to accepted first output, no stalls.
+Each case checks 6 contiguous frames, 2 split by a long input gap,
+reset under backpressure, then 16 frames with gaps and malformed TLAST.
+PASS AXIS N=128 P=1 arch=1 reorder=1 buffer=0 native=643 latency=646 stalls=1618 blocked=1255
+PASS AXIS N=128 P=1 arch=1 reorder=1 buffer=1 native=643 latency=773 stalls=1647 blocked=941
+PASS AXIS N=128 P=2 arch=2 reorder=0 buffer=0 native=255 latency=258 stalls=819 blocked=641
+PASS AXIS N=128 P=2 arch=2 reorder=0 buffer=1 native=255 latency=321 stalls=827 blocked=335
+PASS AXIS N=128 P=4 arch=0 reorder=1 buffer=0 native=195 latency=198 stalls=395 blocked=307
+PASS AXIS N=128 P=4 arch=0 reorder=1 buffer=1 native=195 latency=229 stalls=416 blocked=194
+PASS AXIS N=128 P=8 arch=1 reorder=0 buffer=0 native=67 latency=70 stalls=194 blocked=163
+PASS AXIS N=128 P=8 arch=1 reorder=0 buffer=1 native=67 latency=85 stalls=213 blocked=70
+PASS AXIS N=2048 P=8 arch=2 reorder=1 buffer=0 native=859 latency=862 stalls=3307 blocked=2683
+PASS AXIS N=2048 P=8 arch=2 reorder=1 buffer=1 native=859 latency=1117 stalls=3326 blocked=1233

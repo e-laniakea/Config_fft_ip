@@ -120,7 +120,7 @@ module sweep_tb #(
             $fatal(1, "Incomplete output: n=%0d expected=%0d lat=%0d declared=%0d", n, 2*N, lat+1, dut.LATENCY);
 
         $display("PASS N=%0d P=%0d arch=%0d reo=%0d mixed_fft_ifft=1 measured=%0d declared=%0d",
-                 N, P, ARCH, REO, lat, dut.LATENCY);
+                 N, P, ARCH, REO, lat + 1, dut.LATENCY);
         $finish;
     end
 

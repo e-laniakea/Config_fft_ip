@@ -19,6 +19,14 @@ Write-Host "[2/6] Running UVM benchmark simulation for SSR-CORDIC & SSR-DSP..."
     -ExtraPlusArgs "+IN_FILE=build/input.txt +N_FRAMES=5 +OUT_FILE=build/ssr_dsp.txt +LAT_FILE=build/ssr_dsp_lat.txt" `
     -LogFile build/uvm_bench_dsp.log
 
+./scripts/run_uvm.ps1 -TestName fft_benchmark_test -NLog2 7 -PLog2 0 -TwArch 2 `
+    -ExtraPlusArgs "+IN_FILE=build/input.txt +N_FRAMES=5 +OUT_FILE=build/ssr_dsp3.txt +LAT_FILE=build/ssr_dsp3_lat.txt" `
+    -LogFile build/uvm_bench_dsp3.log
+
+./scripts/run_uvm.ps1 -TestName fft_benchmark_test -NLog2 7 -PLog2 0 -TwArch 2 -FrameBufferEn 1 `
+    -ExtraPlusArgs "+IN_FILE=build/input.txt +N_FRAMES=5 +OUT_FILE=build/ssr_buffered.txt +LAT_FILE=build/ssr_buffered_lat.txt" `
+    -LogFile build/uvm_bench_buffered.log
+
 Write-Host "[3/6] Running Vivado XFFT v9.1 behavioral simulation..."
 & $vivado -mode batch -nojournal -nolog -source bench/vivado/xfft_sim.tcl
 if ($LASTEXITCODE) { throw "Vivado xfft_sim.tcl failed" }

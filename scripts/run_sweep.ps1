@@ -16,7 +16,7 @@ $cases = @()
 # Sweep all P, TW_ARCH, and OUT_REORDER at N=128 and N=2048
 foreach ($nl in 7, 11) {
     foreach ($pl in 0, 1, 2, 3) {
-        foreach ($arch in 0, 1) {
+        foreach ($arch in 0, 1, 2) {
             foreach ($reo in 0, 1) {
                 $cases += ,@($nl, $pl, $arch, $reo)
             }
