@@ -25,6 +25,22 @@
 | `OUT_REORDER` | 1 | `0` 原生序输出，`1` 自然序重排输出 |
 | `FRAME_BUFFER_EN` | 0 | 仅 AXIS 有效（`0` 单拍暂存，`1` 双帧乒乓缓冲） |
 
+## 接口时序
+
+接线前可先查看下列典型时序。 [完整时序手册 (9)](docs/TIMING_DIAGRAMS_CN.md) · [WaveJSON](docs/timing/src/)
+
+### [FFT-03 · AXI4-Stream 帧传输](docs/TIMING_DIAGRAMS_CN.md#fft-03)
+
+![FFT-03 · AXI4-Stream 帧传输](docs/timing/svg/fft-03.svg)
+
+C3 接收 A0，C201 传出 Y0，延迟 198 拍。A31 在 C35 结束输入帧，Y31 在 C232 结束输出帧。编号跳变处省略了中间拍。
+
+### [FFT-05 · 帧尾反压](docs/TIMING_DIAGRAMS_CN.md#fft-05)
+
+![FFT-05 · 帧尾反压](docs/timing/svg/fft-05.svg)
+
+C232 起下游连续三拍不接收。Y31、TLAST、TUSER 一直保持，C235 才真正传输 Y31，C236 紧接下一帧 Z0。
+
 ## Vivado 2022.2 实板示例
 
 打开 [`demo/prj/fft_demo.xpr`](demo/prj/fft_demo.xpr) 可直接面向达芬奇 Pro A7-A 35T（`xc7a35tfgg484-2`，50 MHz，128 点单路 14 位 CORDIC）构建，也可在 `demo/` 目录用 `vivado -mode batch -source build.tcl` 批处理生成，并运行 `python -B demo/sim/check.py` 做本地验证。8 组回归位流 96 帧共 12,288 个复数频点均与 UVM 逐点一致，4 组常规精度配置满足 4 LSB / 95 dB 门限，其余 4 组低精度配置单独列出对照结果。

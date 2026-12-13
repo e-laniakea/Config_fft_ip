@@ -1,0 +1,44 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p........",
+      "period": 1
+    },
+    {
+      "name": "s_axis_tvalid",
+      "wave": "1.0..1..."
+    },
+    {
+      "name": "s_axis_tready",
+      "wave": "1........"
+    },
+    {
+      "name": "s_axis_tdata",
+      "wave": "55x..5555",
+      "data": [
+        "A1",
+        "A2",
+        "A3",
+        "A4",
+        "A5",
+        "A6"
+      ]
+    },
+    {
+      "name": "core_ce",
+      "wave": "1..0..1.."
+    },
+    {
+      "name": "frame_error",
+      "wave": "0........"
+    }
+  ],
+  "head": {
+    "text": "FFT-04   /   Input bubbles",
+    "tick": 5
+  },
+  "config": {
+    "hscale": 2
+  }
+}

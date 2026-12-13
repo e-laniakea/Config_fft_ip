@@ -1,0 +1,70 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p.........",
+      "period": 1
+    },
+    {
+      "name": "m_axis_tvalid",
+      "wave": "1........."
+    },
+    {
+      "name": "m_axis_tready",
+      "wave": "1..0..1..."
+    },
+    {
+      "name": "m_axis_tdata",
+      "wave": "7777...777",
+      "data": [
+        "Y28",
+        "Y29",
+        "Y30",
+        "Y31",
+        "Z0",
+        "Z1",
+        "Z2"
+      ]
+    },
+    {
+      "name": "m_axis_tlast",
+      "wave": "0..1...0.."
+    },
+    {
+      "name": "m_axis_tuser",
+      "wave": "0......1.."
+    },
+    {
+      "name": "core_ce",
+      "wave": "1..0..1..."
+    },
+    {
+      "name": "transfer",
+      "wave": "777x..7777",
+      "data": [
+        "Y28",
+        "Y29",
+        "Y30",
+        "Y31",
+        "Z0",
+        "Z1",
+        "Z2"
+      ]
+    },
+    {
+      "name": "",
+      "wave": "0.........",
+      "node": "...a..b..."
+    }
+  ],
+  "head": {
+    "text": "FFT-05   /   Stall on the final beat",
+    "tick": 229
+  },
+  "config": {
+    "hscale": 2
+  },
+  "edge": [
+    "a~>b hold Y31"
+  ]
+}

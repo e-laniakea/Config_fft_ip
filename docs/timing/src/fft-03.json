@@ -1,0 +1,95 @@
+{
+  "signal": [
+    {
+      "name": "edge",
+      "wave": "33333333333333",
+      "data": [
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "34",
+        "35",
+        "36",
+        "200",
+        "201",
+        "202",
+        "231",
+        "232",
+        "233"
+      ]
+    },
+    [
+      "Input",
+      {
+        "name": "s_axis_tvalid",
+        "wave": "01......0....."
+      },
+      {
+        "name": "s_axis_tready",
+        "wave": "0101.........."
+      },
+      {
+        "name": "s_axis_tdata",
+        "wave": "x55.5555x.....",
+        "data": [
+          "A0",
+          "A1",
+          "A2",
+          "A30",
+          "A31",
+          "B0"
+        ]
+      },
+      {
+        "name": "s_axis_tuser",
+        "wave": "0......1......"
+      },
+      {
+        "name": "s_axis_tlast",
+        "wave": "0.....10......"
+      }
+    ],
+    [
+      "Output",
+      {
+        "name": "m_axis_tvalid",
+        "wave": "0........1...."
+      },
+      {
+        "name": "m_axis_tready",
+        "wave": "1............."
+      },
+      {
+        "name": "m_axis_tdata",
+        "wave": "x........77777",
+        "data": [
+          "Y0",
+          "Y1",
+          "Y30",
+          "Y31",
+          "Z0"
+        ]
+      },
+      {
+        "name": "m_axis_tuser",
+        "wave": "0............1"
+      },
+      {
+        "name": "m_axis_tlast",
+        "wave": "0...........10"
+      },
+      {
+        "name": "frame_error",
+        "wave": "0............."
+      }
+    ]
+  ],
+  "head": {
+    "text": "FFT-03   /   AXI4-Stream frame"
+  },
+  "config": {
+    "hscale": 2
+  }
+}

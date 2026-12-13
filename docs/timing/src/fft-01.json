@@ -1,0 +1,51 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p.......",
+      "period": 1
+    },
+    {
+      "name": "rst",
+      "wave": "1.0....."
+    },
+    {
+      "name": "s_axis_tvalid",
+      "wave": "0.1....."
+    },
+    {
+      "name": "s_axis_tready",
+      "wave": "0.101..."
+    },
+    {
+      "name": "s_axis_tdata",
+      "wave": "x.55.555",
+      "data": [
+        "A0",
+        "A1",
+        "A2",
+        "A3",
+        "A4"
+      ]
+    },
+    {
+      "name": "core_sop",
+      "wave": "0..10..."
+    },
+    {
+      "name": "m_axis_tvalid",
+      "wave": "0......."
+    },
+    {
+      "name": "frame_error",
+      "wave": "0......."
+    }
+  ],
+  "head": {
+    "text": "FFT-01   /   Reset and first accept",
+    "tick": 1
+  },
+  "config": {
+    "hscale": 2
+  }
+}

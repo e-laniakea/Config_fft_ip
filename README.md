@@ -25,6 +25,22 @@ Synthesizable, unscaled fixed-point streaming FFT/IFFT in Verilog-2001/2005 for 
 | `OUT_REORDER` | 1 | `0`: native order, `1`: natural order output buffer |
 | `FRAME_BUFFER_EN` | 0 | AXIS only (`0`: 1-beat staging, `1`: ping-pong frame banks) |
 
+## Interface timing
+
+Read the timing diagrams before connecting the ports. [All diagrams (9)](docs/TIMING_DIAGRAMS.md) · [WaveJSON](docs/timing/src/)
+
+### [FFT-03 · AXI4-Stream frame](docs/TIMING_DIAGRAMS.md#fft-03)
+
+![FFT-03 · AXI4-Stream frame](docs/timing/svg/fft-03.svg)
+
+A0 enters at C3. The first output transfers at C201 (198 clocks). A31 closes the input frame; Y31 closes the output at C232. Edge numbers jump over omitted beats.
+
+### [FFT-05 · Stall on the final beat](docs/TIMING_DIAGRAMS.md#fft-05)
+
+![FFT-05 · Stall on the final beat](docs/timing/svg/fft-05.svg)
+
+READY drops at C232. Y31, TLAST and TUSER stay stable through C235, when the sink finally accepts Y31. Z0 follows at C236.
+
 ## Vivado 2022.2 Board Demo
 
 Open [`demo/prj/fft_demo.xpr`](demo/prj/fft_demo.xpr) for the DaVinci Pro A7-A 35T (`xc7a35tfgg484-2`, 50 MHz, 128-pt 1-lane 14-bit CORDIC), or rebuild from `demo/` with `vivado -mode batch -source build.tcl` and check locally via `python -B demo/sim/check.py`. Eight regression bitstreams matched UVM bit-for-bit across 96 frames (12,288 complex bins); four standard profiles passed the 4 LSB / 95 dB target and four low-precision profiles are reported separately.
