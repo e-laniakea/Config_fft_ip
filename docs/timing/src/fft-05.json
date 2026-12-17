@@ -1,70 +1,18 @@
 {
   "signal": [
-    {
-      "name": "clk",
-      "wave": "p.........",
-      "period": 1
-    },
-    {
-      "name": "m_axis_tvalid",
-      "wave": "1........."
-    },
-    {
-      "name": "m_axis_tready",
-      "wave": "1..0..1..."
-    },
-    {
-      "name": "m_axis_tdata",
-      "wave": "7777...777",
-      "data": [
-        "Y28",
-        "Y29",
-        "Y30",
-        "Y31",
-        "Z0",
-        "Z1",
-        "Z2"
-      ]
-    },
-    {
-      "name": "m_axis_tlast",
-      "wave": "0..1...0.."
-    },
-    {
-      "name": "m_axis_tuser",
-      "wave": "0......1.."
-    },
-    {
-      "name": "core_ce",
-      "wave": "1..0..1..."
-    },
-    {
-      "name": "transfer",
-      "wave": "777x..7777",
-      "data": [
-        "Y28",
-        "Y29",
-        "Y30",
-        "Y31",
-        "Z0",
-        "Z1",
-        "Z2"
-      ]
-    },
-    {
-      "name": "",
-      "wave": "0.........",
-      "node": "...a..b..."
-    }
+    { "name": "aclk",          "wave": "p..|.......|...", "period": 1 },
+    { "name": "m_axis_tready", "wave": "10.|....1..|..." },
+    { "name": "m_axis_tvalid", "wave": "1..|.......|..." },
+    { "name": "m_axis_tdata",  "wave": "33.|.....33|333", "data": ["Y0", "Y1 (held)", "Y2", "Y3", "Y4", "Y5", "Y6"] },
+    { "name": "fifo_cnt",      "wave": "444|4444.44|4..", "data": ["0", "0", "1", "9", "10", "11", "11", "10", "9", "8"] },
+    { "name": "prog_full_q",   "wave": "0..|.1....0|..." },
+    { "name": "core_ce_q",     "wave": "1..|..0....|1.." }
   ],
   "head": {
-    "text": "FFT-05   /   Stall on the final beat",
-    "tick": 229
+    "text": "FFT-05   /   Output Backpressure and 16-Deep FWFT Elastic FIFO Decoupling (Zero Comb Path)"
   },
-  "config": {
-    "hscale": 2
+  "foot": {
+    "text": "Y1 held stable while m_axis_tready=0; prog_full_q asserts at cnt=10 (C168) -> core_ce_q stalls registered at C169 (cnt=11/16)"
   },
-  "edge": [
-    "a~>b hold Y31"
-  ]
+  "config": { "hscale": 2 }
 }

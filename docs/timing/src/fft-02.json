@@ -1,111 +1,23 @@
 {
   "signal": [
-    {
-      "name": "edge",
-      "wave": "3333333333333",
-      "data": [
-        "2",
-        "3",
-        "4",
-        "5",
-        "34",
-        "35",
-        "36",
-        "198",
-        "199",
-        "200",
-        "229",
-        "230",
-        "231"
-      ]
-    },
-    [
-      "Input",
-      {
-        "name": "ce",
-        "wave": "1............"
-      },
-      {
-        "name": "sop_ready",
-        "wave": "1.0..10......"
-      },
-      {
-        "name": "sop",
-        "wave": "010.........."
-      },
-      {
-        "name": "fft_ifft",
-        "wave": "0............"
-      },
-      {
-        "name": "x_re_flat",
-        "wave": "x.5555x......",
-        "data": [
-          "A0",
-          "A1",
-          "A30",
-          "A31"
-        ]
-      },
-      {
-        "name": "x_im_flat",
-        "wave": "x.5555x......",
-        "data": [
-          "A0",
-          "A1",
-          "A30",
-          "A31"
-        ]
-      }
-    ],
-    [
-      "Output",
-      {
-        "name": "busy",
-        "wave": "0.1.........."
-      },
-      {
-        "name": "first_out",
-        "wave": "0.......10..."
-      },
-      {
-        "name": "valid_out",
-        "wave": "0.......1...0"
-      },
-      {
-        "name": "last_out",
-        "wave": "0..........10"
-      },
-      {
-        "name": "fft_ifft_out",
-        "wave": "0............"
-      },
-      {
-        "name": "y_re_flat",
-        "wave": "x.......7777x",
-        "data": [
-          "Y0",
-          "Y1",
-          "Y30",
-          "Y31"
-        ]
-      },
-      {
-        "name": "y_im_flat",
-        "wave": "x.......7777x",
-        "data": [
-          "Y0",
-          "Y1",
-          "Y30",
-          "Y31"
-        ]
-      }
-    ]
+    { "name": "aclk",          "wave": "p..|..|..|...", "period": 1 },
+    { "name": "s_axis_tvalid", "wave": "01.|.0|..|..." },
+    { "name": "s_axis_tready", "wave": "01.|..|..|..." },
+    { "name": "s_axis_tuser",  "wave": "0..|..|..|..." },
+    { "name": "s_axis_tlast",  "wave": "0..|.10..|..." },
+    { "name": "s_axis_tdata",  "wave": "x55|55x..|...", "data": ["A0", "A1", "A126", "A127"] },
+    {},
+    { "name": "m_axis_tvalid", "wave": "0..|..|1.|..0" },
+    { "name": "m_axis_tready", "wave": "1..|..|..|..." },
+    { "name": "m_axis_tuser",  "wave": "0..|..|..|..." },
+    { "name": "m_axis_tlast",  "wave": "0..|..|..|.10" },
+    { "name": "m_axis_tdata",  "wave": "x..|..|33|33x", "data": ["Y0", "Y1", "Y126", "Y127"] }
   ],
   "head": {
-    "text": "FFT-02   /   Native frame and latency"
+    "text": "FFT-02   /   P=1 Radix-2^2 SDF Frame Transfer (N=128, OUT_REORDER=1, Latency = 296 Cycles)"
   },
-  "config": {
-    "hscale": 2
-  }
+  "foot": {
+    "text": "C3 accepts A0 -> C130 accepts A127 (TLAST) -> C299 outputs Y0 (+296 cyc) -> C426 outputs Y127 (TLAST)"
+  },
+  "config": { "hscale": 2 }
 }

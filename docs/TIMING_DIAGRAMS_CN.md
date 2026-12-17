@@ -1,119 +1,100 @@
-# Config_fft_ip · 接口时序
+# Config_fft_ip (v2) · 接口时序图
 
-[首页](../README_CN.md) · [English](TIMING_DIAGRAMS.md) · [架构](ARCHITECTURE_CN.md) · [回归记录](../results/axis_buffer.txt)
+[项目首页](../README_CN.md) · [English](TIMING_DIAGRAMS.md) · [架构说明](ARCHITECTURE_CN.md) · [开源仿真记录](../results/oss_sim_summary.txt)
 
-`s_axis_tuser` 在每帧首个握手拍锁存，0 选 FFT，1 选 IFFT。A 为 FFT 帧，B 为 IFFT 帧，Y、Z 表示相应的输出**拍号**而非数值。每帧 32 拍，每拍四个复数。`core_ce`、`core_sop` 为内部观察点，FB 指 `FRAME_BUFFER_EN`。
+本文档展示 `fft_axis_top`（v2）在真实 Icarus Verilog 仿真下记录的 AXI4-Stream 接口时序。`aclk` 上升沿触发，同步低有效复位 `aresetn`。`s_axis_tuser` 在每帧第 0 次有效握手拍锁存（`0` = FFT，`1` = IFFT），`A`/`B` 表示输入帧拍号，`Y`/`Z` 表示对应输出帧拍号。`core_ce_q`、`core_sop`、`b0_v`、`fifo_cnt`、`prog_full_q` 为内部观察节点。
 
-**读图方法。** 逐拍图 Cn 表示第 n 个上升沿采样、寄存器更新前的值，最左刻度为第一格。Cn 引起的寄存器变化在 Cn+1 可见。示意图压缩时间，不表示电气限值。X 表示忽略或未指定，Z 为高阻。载荷与地址用十六进制，计数用十进制。
+**读图说明**：逐拍图（FFT-01、FFT-04、FFT-08）中的拍号 `Cn` 表示第 `n` 个 `aclk` 上升沿采样前的值，`Cn` 沿上的动作在 `Cn+1` 可见；带 `//` 断线的示意图（FFT-02、FFT-03、FFT-05、FFT-06）省略了稳定传输的中间周期。可使用 `python scripts/render_timing.py` 离线重新渲染全部 SVG。
 
 ## 图表索引
 
-- [FFT-01 · 复位与首次握手](#fft-01)
-- [FFT-02 · 原生帧与流水线延迟](#fft-02)
-- [FFT-03 · AXI4-Stream 帧传输](#fft-03)
-- [FFT-04 · 输入间断](#fft-04)
-- [FFT-05 · 帧尾反压](#fft-05)
-- [FFT-06 · 背靠背 FFT 与 IFFT](#fft-06)
-- [FFT-07 · 四通道并行排列](#fft-07)
-- [FFT-08 · 提前与缺失的 TLAST](#fft-08)
-- [FFT-09 · 下一帧断流对比](#fft-09)
+- [FFT-01 · 同步低有效复位与首次握手](#fft-01)
+- [FFT-02 · 单路 P=1 Radix-2² SDF 帧传输与延迟](#fft-02)
+- [FFT-03 · 多路 P=4 SSR MDC 帧传输与延迟](#fft-03)
+- [FFT-04 · 帧内输入气泡与 Skid Buffer 排空](#fft-04)
+- [FFT-05 · 输出反压与 16 深度 FWFT 弹性 FIFO 隔离](#fft-05)
+- [FFT-06 · 背靠背交替 FFT 与 IFFT 帧](#fft-06)
+- [FFT-07 · AMBA 8-bit 字节对齐多通道打包格式](#fft-07)
+- [FFT-08 · 早到与缺失 TLAST 帧界诊断](#fft-08)
+
+---
 
 ## FFT-01
 
-**复位与首次握手** · 逐拍仿真 · [WaveJSON](timing/src/fft-01.json) · [SVG](timing/svg/fft-01.svg)
+**同步低有效复位与首次握手** · 逐拍仿真 · [WaveJSON](timing/src/fft-01.json) · [SVG](timing/svg/fft-01.svg)
 
-`N=128 · P=4 · W_IN=14 · TW_ARCH=0 · OUT_REORDER=1 · FRAME_BUFFER_EN=0`
+`N=128 · P=4 · W_IN=14 · TW_W=18 · OUT_REORDER=1 · SCALING_MODE=0`
 
-![FFT-01 · 复位与首次握手](timing/svg/fft-01.svg)
+![FFT-01 · 同步低有效复位与首次握手](timing/svg/fft-01.svg)
 
-C3 接收 A0。C4 内部发起 SOP，A1 必须保持到 C5 握手。同步高有效复位会丢弃在途数据。
+`aresetn = 0` 时 `s_axis_tready` 与 `m_axis_tvalid` 均清零。`C2` 释放复位后，寄存信号 `s_axis_tready` 于 `C3` 拉高并接收首拍 `A0`；`C4` 接收 `A1` 同时内部发起 `core_sop` 启动 SSR 帧；`C5` 期间 2 级 Skid Buffer 将 `A0` 送入内核并将 `A1` 移至 `b0`，`s_axis_tready` 短暂拉低 1 拍（`A2` 保持），自 `C6` 起全速连续接收无停顿。
 
 ## FFT-02
 
-**原生帧与流水线延迟** · 示意图 / 选取关键事件 · [WaveJSON](timing/src/fft-02.json) · [SVG](timing/svg/fft-02.svg)
+**单路 P=1 Radix-2² SDF 帧传输与延迟** · 关键事件 · [WaveJSON](timing/src/fft-02.json) · [SVG](timing/svg/fft-02.svg)
 
-`N=128 · P=4 · W_IN=14 · TW_ARCH=0 · OUT_REORDER=1 · ce=1`
+`N=128 · P=1 · W_IN=14 · TW_W=18 · OUT_REORDER=1 · SCALING_MODE=0`
 
-![FFT-02 · 原生帧与流水线延迟](timing/svg/fft-02.svg)
+![FFT-02 · 单路 P=1 帧传输与延迟](timing/svg/fft-02.svg)
 
-C3 接受 SOP，下一个使能沿 C4 送 A0；C199 采样 Y0，间隔 195 个使能周期。ce 为低时不重复计算保持的有效电平。
+`C3` 接收 `A0`，连续 128 拍后于 `C130` 随 `s_axis_tlast=1` 结束输入；`C299` 输出首拍 `Y0`（空流水线端到端延迟精确 **296 拍**），`C426` 随 `m_axis_tlast=1` 输出末拍 `Y127`。
 
 ## FFT-03
 
-**AXI4-Stream 帧传输** · 示意图 / 选取关键事件 · [WaveJSON](timing/src/fft-03.json) · [SVG](timing/svg/fft-03.svg)
+**多路 P=4 SSR MDC 帧传输与延迟** · 关键事件 · [WaveJSON](timing/src/fft-03.json) · [SVG](timing/svg/fft-03.svg)
 
-`N=128 · P=4 · W_IN=14 · TW_ARCH=0 · OUT_REORDER=1 · FRAME_BUFFER_EN=0`
+`N=128 · P=4 · W_IN=14 · TW_W=18 · OUT_REORDER=1 · SCALING_MODE=0`
 
-![FFT-03 · AXI4-Stream 帧传输](timing/svg/fft-03.svg)
+![FFT-03 · 多路 P=4 帧传输与延迟](timing/svg/fft-03.svg)
 
-C3 接收 A0，C201 传出 Y0，延迟 198 拍。A31 在 C35 结束输入帧，Y31 在 C232 结束输出帧。编号跳变处省略了中间拍。
+每帧仅需 `M = 128 / 4 = 32` 拍。`C3` 接收 `A0`，`C35` 接收 `A31`（`s_axis_tlast=1`）；`C157` 输出首拍 `Y0`（空流水线延迟精确 **154 拍**），`C188` 输出末拍 `Y31`。
 
 ## FFT-04
 
-**输入间断** · 逐拍仿真 · [WaveJSON](timing/src/fft-04.json) · [SVG](timing/svg/fft-04.svg)
+**帧内输入气泡与 Skid Buffer 排空** · 逐拍仿真 · [WaveJSON](timing/src/fft-04.json) · [SVG](timing/svg/fft-04.svg)
 
-`N=128 · P=4 · W_IN=14 · TW_ARCH=0 · OUT_REORDER=1 · FRAME_BUFFER_EN=0`
+`N=128 · P=4 · W_IN=14 · TW_W=18 · OUT_REORDER=1 · SCALING_MODE=0`
 
-![FFT-04 · 输入间断](timing/svg/fft-04.svg)
+![FFT-04 · 帧内输入气泡与 Skid Buffer 排空](timing/svg/fft-04.svg)
 
-C7 仍消耗缓存中的字，C8–C10 内核暂停。C10 重新接收输入，下一拍内核继续；只按握手次数计数。
+`C6` 上游拉低 `s_axis_tvalid` 插入气泡，此时 Skid Buffer `b0` 仍将暂存的 `A1` 送入内核；`C7–C9` 期间 `b0_v = 0` 且 `core_ce_q = 0`，内核冻结状态等待；`C9` 上游恢复 `s_axis_tvalid = 1` 接收 `A2`，次拍 `C10` 同步恢复 `core_ce_q = 1`，全过程零数据丢失。
 
 ## FFT-05
 
-**帧尾反压** · 逐拍仿真 · [WaveJSON](timing/src/fft-05.json) · [SVG](timing/svg/fft-05.svg)
+**输出反压与 16 深度 FWFT 弹性 FIFO 隔离** · 关键事件 · [WaveJSON](timing/src/fft-05.json) · [SVG](timing/svg/fft-05.svg)
 
-`N=128 · P=4 · W_IN=14 · TW_ARCH=0 · OUT_REORDER=1 · FRAME_BUFFER_EN=0`
+`N=128 · P=4 · W_IN=14 · TW_W=18 · OUT_REORDER=1 · SCALING_MODE=0`
 
-![FFT-05 · 帧尾反压](timing/svg/fft-05.svg)
+![FFT-05 · 输出反压与 16 深度弹性 FIFO 隔离](timing/svg/fft-05.svg)
 
-C232 起下游连续三拍不接收。Y31、TLAST、TUSER 一直保持，C235 才真正传输 Y31，C236 紧接下一帧 Z0。
+下游拉低 `m_axis_tready` 时，输出端严格保持 `m_axis_tvalid = 1` 与 `Y1` 数据不变；内部弹性 FIFO 计数从 `0` 增至 `10` 时寄存拉高 `prog_full_q`，次拍同步拉低 `core_ce_q`（计数停在 `11/16`，留 5 槽余量），实现 `m_axis_tready` 与内核/输入端之间的 **零组合穿透**。当 `m_axis_tready` 恢复后立即排出 `Y1, Y2, ...`，待计数回落至 `9` 时自动解除停顿。
 
 ## FFT-06
 
-**背靠背 FFT 与 IFFT** · 示意图 / 选取关键事件 · [WaveJSON](timing/src/fft-06.json) · [SVG](timing/svg/fft-06.svg)
+**背靠背交替 FFT 与 IFFT 帧** · 关键事件 · [WaveJSON](timing/src/fft-06.json) · [SVG](timing/svg/fft-06.svg)
 
-`N=128 · P=4 · W_IN=14 · TW_ARCH=0 · OUT_REORDER=1 · FRAME_BUFFER_EN=0`
+`N=128 · P=4 · W_IN=14 · TW_W=18 · OUT_REORDER=1 · SCALING_MODE=0`
 
-![FFT-06 · 背靠背 FFT 与 IFFT](timing/svg/fft-06.svg)
+![FFT-06 · 背靠背交替 FFT 与 IFFT 帧](timing/svg/fft-06.svg)
 
-上下是不同时间窗。A31 后的 C36 由 B0 锁存 IFFT 方向；输出标签在 Z0 才切换，不会提前改变 Y31。
+Frame A（`A0..A31`，首拍 `s_axis_tuser = 0` 选 FFT）与 Frame B（`B0..B31`，首拍 `s_axis_tuser = 1` 选 IFFT）紧邻输入无空闲拍；输出端 `Y31` 结束后次拍即连续输出 `Z0..Z31`，且 `m_axis_tuser` 精确同步由 `0` 切换为 `1`。
 
 ## FFT-07
 
-**四通道并行排列** · 示意图 / 选取关键事件 · [WaveJSON](timing/src/fft-07.json) · [SVG](timing/svg/fft-07.svg)
+**AMBA 8-bit 字节对齐多通道打包格式** · 位域图 · [WaveJSON](timing/src/fft-07.json) · [SVG](timing/svg/fft-07.svg)
 
-`N=128 · P=4 · W_IN=14 · TW_ARCH=0 · OUT_REORDER=1`
+![FFT-07 · AMBA 8-bit 字节对齐多通道打包格式](timing/svg/fft-07.svg)
 
-![FFT-07 · 四通道并行排列](timing/svg/fft-07.svg)
-
-按各自的有效拍序号对齐，并非输入输出同拍。通道 0 在最低位，各路按 {虚部,实部} 打包，输入每路 28 位，输出 44 位。输出频点按自然序。
+通道 `l`（`0 <= l < P`）固定按 `[2*W*l +: 2*W] = {Im, Re}` 打包；总位宽向上取整到 8 的倍数。例如：
+- `P=4, W_IN=14`：`S_RAW_W = 112`（14 字节恰好整除，如上图）；
+- `P=1, W_IN=14`：`S_RAW_W = 28 → s_axis_tdata[31:0]`（高位 `[31:28]` 输入忽略）；非缩放 `WO=22` 时 `M_RAW_W = 44 → m_axis_tdata[47:0]`，高位 `[47:44]` 固定补 `4'b0000`。
 
 ## FFT-08
 
-**提前与缺失的 TLAST** · 逐拍仿真 · [WaveJSON](timing/src/fft-08.json) · [SVG](timing/svg/fft-08.svg)
+**早到与缺失 TLAST 帧界诊断** · 逐拍仿真 · [WaveJSON](timing/src/fft-08.json) · [SVG](timing/svg/fft-08.svg)
 
-`N=128 · P=4 · W_IN=14 · TW_ARCH=0 · OUT_REORDER=1 · FRAME_BUFFER_EN=0`
+`N=128 · P=4 · W_IN=14 · TW_W=18 · OUT_REORDER=1 · SCALING_MODE=0`
 
-![FFT-08 · 提前与缺失的 TLAST](timing/svg/fft-08.svg)
+![FFT-08 · 早到与缺失 TLAST 帧界诊断](timing/svg/fft-08.svg)
 
-A29 提前给出 TLAST，C34 报错；A31 缺失 TLAST，C36 再次报错。两次异常都不会改变每帧 32 拍的边界。
-
-## FFT-09
-
-**下一帧断流对比** · 示意图 / 选取关键事件 · [WaveJSON](timing/src/fft-09.json) · [SVG](timing/svg/fft-09.svg)
-
-`N=128 · P=4 · W_IN=14 · TW_ARCH=0 · OUT_REORDER=1`
-
-![FFT-09 · 下一帧断流对比](timing/svg/fft-09.svg)
-
-两种模式均在 B0 后停止输入。直通模式冻结流水；双帧缓存允许完整的 A 帧继续排出，从 C3 到 C232 共 229 拍。
-
-## 编辑与重新渲染
-
-可用 WaveDrom Editor 打开任一[源文件](timing/src/)，保存为不含注释的标准 JSON。在仓库根目录执行以下命令生成白底独立 SVG。需要 Python 3.9+、可信的 Windows WaveDrom Editor 3.5.0（内含 JS）和 Chrome 或 Edge。自定义浏览器路径用 `WAVEDROM_BROWSER` 指定，不需要 npm 安装。
-
-```powershell
-.\scripts\render_timing.ps1 -Editor 'C:\Tools\WaveDrom\wavedrom-editor.exe'
-```
-
-将示例路径换成本机程序路径。修改后同时保存 JSON 与 SVG。脚本仅重绘图形，不会自动运行 RTL 仿真或改写图注。
+第 3 拍 `A3` 上误置早到 `s_axis_tlast = 1`，次拍拉高 `err_tlast` 1 拍；第 31 拍 `A31` 上缺失 `s_axis_tlast = 0`，次拍再次拉高 `err_tlast` 1 拍。内核仍严格按固定 32 拍切分帧边界，输出 `m_axis_tlast` 不受干扰。

@@ -1,81 +1,115 @@
-# Config_fft_ip 架构与集成说明
+# Config_fft_ip (v2) 架构与集成说明
 
-[English](ARCHITECTURE.md) · [项目概览](../README_CN.md)
+[English](ARCHITECTURE.md) · [项目首页](../README_CN.md) · [接口时序](TIMING_DIAGRAMS_CN.md) · [变更日志](../CHANGELOG.md)
 
-每帧包含 `N = 2^N_LOG2` 个复数样本，每拍并行传输 `P = 2^P_LOG2` 个样本，一帧需要 `M = N/P` 次有效传输。支持 128 至 2048 点的二次幂长度和 1、2、4、8 路并行。流水线填满、输入连续且下游始终就绪时，吞吐率为每秒 `P × f_clk` 个复数样本。
+每帧包含 `N = 2^N_LOG2` 个复数样本（`128..2048`），每拍并行处理 `P = 2^P_LOG2` 个复数样本（`1, 2, 4, 8`），一帧共 `M = N / P` 次有效握手。在流水线填满、输入连续且下游持续就绪的稳态下，吞吐率恒为 `P × f_clk` 复数样本/秒。
 
-## 如何选择输入接口
+---
 
-| 接口 | 适用场景 | 输入中断的影响 |
-|---|---|---|
-| [原生流接口](../rtl/fft_ssr_top.v) | 上游能在连续的使能沿提供一整帧 | 拉低 `ce` 会暂停所有在途帧 |
-| [AXIS](../rtl/fft_ssr_axis_top.v)，默认 `FRAME_BUFFER_EN=0` | 上游只需一拍缓存，且能保证送完已开始的帧 | 帧内缓存读空后，整个内核暂停 |
-| AXIS，`FRAME_BUFFER_EN=1` | 上游可能在下一帧中途停下来等待前一帧的结果 | 完整帧才进入内核，后续残帧不会阻塞前帧输出 |
+## 1. 双引擎架构设计
 
-原生接口在 `ce && sop_ready` 为真时通过 `sop` 启动新帧，下一个使能上升沿接收第 0 拍数据。在输入末拍同时给出下一帧的 `sop`，即可连续送帧。下游在使能沿采样 `first_out`、`last_out` 和 `valid_out`。控制器按帧锁存 `fft_ifft`，分别维护帧占用和变换方向的历史，因此流水线中可以交替处理 FFT 和 IFFT。
+`fft_axis_top.v` 在统一的 AMBA AXI4-Stream 顶层下根据 `P_LOG2` 编译期静态例化两套专用内核：
 
-AXIS 在 `tvalid && tready` 为真的上升沿传输一拍。第 0 路位于最低位，每路按 `{虚部, 实部}` 打包，实部、虚部都是等宽有符号数。输入和输出总线分别为 `2 × P × W_IN` 和 `2 × P × WO` 位。若互连要求整字节宽度，请在适配层补齐。每帧首个握手拍的 `s_axis_tuser` 决定本帧方向，`0` 代表 FFT，`1` 代表 IFFT。输出整帧携带对应的标签。
+| 并行度 | 例化内核 | 核心架构 | 典型特点 |
+|---|---|---|---|
+| `P = 1` (`P_LOG2=0`) | [`fft_r22sdf_core.v`](../rtl/fft_r22sdf_core.v) | 连续流 **Radix-$2^2$ SDF** | LUTRAM 1 拍寄存 / BRAM `DO_REG` 2 拍寄存延迟线；支持任意帧间间隔无停顿排空；128 点端到端延迟仅 **296 拍**、仅需 **6 个 DSP48E1** |
+| `P = 2, 4, 8` (`P_LOG2=1..3`) | [`fft_ssr_core.v`](../rtl/fft_ssr_core.v) | 混合基 DIF **SSR MDC** | 内联 AAGU + 循环移位 + 单端口 `READ_FIRST` 存储块（[`fft_stage.v`](../rtl/fft_stage.v)）；全流水线 R=1/2/3 蝶形（[`fft_bf.v`](../rtl/fft_bf.v)）；前瞻计数控制（[`fft_ctrl.v`](../rtl/fft_ctrl.v)）；可选自然序乒乓 BRAM 重排（[`fft_reorder.v`](../rtl/fft_reorder.v)） |
 
-封装按实际握手次数计数，满 `M` 拍后回卷。若 `s_axis_tlast` 提早或缺失，`frame_error` 在出错握手后的一个周期置位，数据和定长帧边界保持不变。输出受反压时，`tvalid`、`tdata`、`tlast`、`tuser` 都保持到下游接收。高电平同步复位 `rst` 会屏蔽输入握手并清除在途传输、计数和标签。复位后从新帧首拍重新发送。
+### 模块层次
 
-**残帧场景。** 如果上游送完 A 帧，再送 B 帧首拍，随后等待 A 帧结果，默认模式可能造成双方互相等待。开启整帧缓存后，只要接收端就绪，A 帧就能继续输出。两组逻辑存储区共容纳 `2 × N` 个复数样本，数据容量为 `4 × N × W_IN` 位，另需控制位和方向标签。接收末拍时提交该存储区，`sop` 同步预读首拍，末拍预读到寄存器后释放存储区。两组都已提交时，封装会拉低输入就绪信号，直到有一组释放。下游反压仍可暂停内核。
-
-## 数据顺序与定点运算
-
-[混合基调度](../rtl/include/fft_ssr_plan.vh)使用 `pc = max(1, P_LOG2)`，内部并行度 `Pc = 2^pc`，每帧占 `Mc = N/Pc` 个内部使能拍。`P=1` 时，输入先将相邻样本配对，输出再将两路结果依次送出。此时两路内核在忙碌期间每两个外部使能拍推进一次。
-
-按频率抽取的首级和末级均采用基 `Pc`，中间级分解剩余的 `N_LOG2 - 2 × pc` 位，较短的位组排在最前。默认的 2048 点、8 路配置依次使用基 `8 × 4 × 8 × 8`。[各级](../rtl/fft_ssr_stage.v)先将输入分配到存储体，再读出上一块数据做蝶形运算。单个存储体可能在同一拍读写同一行，此时[存储器](../rtl/fft_ssr_mem.v)必须返回写入前的旧值。行地址位宽达到 `BAW` 时，RTL 选择寄存输出的块 RAM 读口，低于该门限时选择异步读取的分布式 RAM。
-
-`OUT_REORDER=1` 通过独立的[双帧输出缓存](../rtl/fft_ssr_out_reorder.v)按自然频点顺序输出。设置 `OUT_REORDER=0` 后，可按以下步骤将原序样本下标 `i` 转成频点下标。
-
-1. 将 `i` 的低 `pc` 位复制到频点下标的高 `pc` 位。
-2. 对其余每一位 `i[pc+q]`，将它复制到频点下标的第 `fp_cyclab(N_LOG2, pc, q)` 位。
-
-以 `N=128, P=1` 为例，自然频点 11 对应原序下标 52。单路串行输出也使用上述映射。旁路重排可节省 `Mc + fp_rdlat(N_LOG2 - pc + 1, BAW) + 1` 个内部使能拍，单路接口节省的外部使能拍数为其两倍。
-
-[内核](../rtl/fft_ssr_core.v)计算未缩放的正变换或 `conj(FFT(conj(x)))`。若需要归一化 IFFT，请在外部将逆变换结果除以 `N`。每个输出分量位宽为 `WO = W_IN + 1 + N_LOG2`。输入先扩展符号位，保证最小负数也可取共轭。中间级保留 `W_FRAC` 位小数，末级执行[收敛舍入](../rtl/fft_ssr_round.v)，恰好位于中点时取偶数。
-
-### 旋转因子实现
-
-| `TW_ARCH` | 运算结构 | 每次级间旋转的使能拍数 |
-|---|---|---|
-| `0` | [移位加法 CORDIC](../rtl/fft_ssr_cordic.v)，整象限旋转精确旁路 | `ITER + 3` |
-| `1` | [四分之一周期 ROM](../rtl/fft_ssr_cmult.v)，四次实数乘法 | 8 |
-| `2` | 复用相同系数，采用三次实数乘法和预加器 | 8 |
-
-CORDIC 保留 24 位外部相位接口，在内部补 4 位小数，用 28 位反正切常量减小累积相位误差。`ITER >= 16` 时，末级根据残余相位选择标称小角度移位量对应增量的 0、1 或 2 倍，流水级数保持不变。增益补偿采用移位加法系数 `10188014 / 2^24`。基 8 蝶形另用 `11863283 / 2^24` 逼近 `1/√2`。
-
-两种 DSP 路径均先做象限预旋转，得到 `(x,y)`。四分之一周期 ROM 输出的 `C,S` 系数按 `2^(TW_W-2)` 放大。四乘法路径计算 `Re = xC - yS`、`Im = xS + yC`。三乘法路径先求公共项 `T = (x+y)C`，再求 `Re = T - y(C+S)`、`Im = T - x(C-S)`。`x+y` 多保留一位符号扩展位。两条路径都在合并乘积后统一做一次收敛舍入。实际占用的 DSP 数量还取决于操作数位宽和综合映射。
-
-在 128 点、单路、14 位输入的 [Artix-7 综合结果](../results/hardware_metrics.csv)中，三乘法路径占用 34 个 DSP，四乘法路径占用 44 个 DSP。关闭整帧缓存时，两者的首入首出延迟均为 646 周期，[五帧精度指标](../results/accuracy_metrics.csv)一致。更换位宽和目标器件后，应重新检查资源映射。
-
-## 空流水线的首入首出延迟
-
-以下均以两个上升沿之间相隔的时钟周期数计量，假设上游持续给出有效输入、下游始终就绪且原生接口时钟使能一直为高。定义 `Lcore = fp_mc_eop_cfg(N_LOG2, pc, fp_twlat(TW_ARCH, ITER), BAW, OUT_REORDER)`。[控制器](../rtl/fft_ssr_mcl.v)跟踪此前 `floor(Lcore / Mc) + 2` 个窗口。
-
-| 测量起止点 | 时钟周期数 |
-|---|---|
-| 原生接口第 0 拍输入至下游首次采样，`P >= 2` | `Lnative = Lcore` |
-| 同上，`P = 1` | `Lnative = 2 × Lcore + 1` |
-| AXIS 首次输入握手至首次输出握手，单拍缓存 | `Lnative + 3` |
-| 同上，整帧缓存 | `Lnative + M + 2` |
-
-原生接口从首拍数据开始计时，比 `sop` 晚一个使能沿。AXIS 延迟包含输入暂存、启动帧和输出寄存。整帧缓存比单拍缓存多 `M - 1` 个周期。`N=2048, P=8, TW_ARCH=2, OUT_REORDER=1` 时，[实测延迟](../results/axis_buffer.txt)分别为原生接口 859 周期、单拍缓存 862 周期、整帧缓存 1117 周期。反压、断流及等待新输入窗口都会增加实际耗时。
-
-## 验证结果及适用范围
-
-| 检查 | 结果与范围 |
-|---|---|
-| [原生接口参数扫描](../results/sweep_summary.txt) | 63 组配置，每组连续输入一帧 FFT 和一帧 IFFT 复数冲激。128 和 2048 点覆盖全部并行度、旋转模式及重排组合，其余点数选取部分组合。 |
-| [AXIS 定向测试](../results/axis_buffer.txt) | 五种配置分别测试两种输入模式，检查连续帧、后帧断流、异常 TLAST、反压和复位。 |
-| [UVM 回归](../results/uvm_summary.txt) | 20 组配置共核对 255 帧，含 24 位直流输入、36 位输出。直流用例验证监视器的位宽和符号处理，其他频谱的满幅精度需另行测试。 |
-| [DSP 等价性](../results/dsp_equiv.txt) | [Python 与 Icarus](../scripts/run_dsp_equiv.py)用独立的全圆系数和整数参考模型核对 21 组配置的 180,589 个输出，临时副本中故意引入的四种错误全部被检出。 |
-| [形式验证](../results/formal_summary.txt) | [Yosys 时序归纳](../scripts/run_formal.py)假设首个时钟沿复位，在 `N=128`、`P=1,8` 的两种输入模式下证明封装控制断言。内核响应可任意变化，数值正确性和最终能否输出需另行验证。 |
-
-[UVM 计分板](../tb/uvm/fft_uvm_pkg.sv)保留最高 36 位有符号样本，独立解码原序频点并和双精度 DFT 逐点比较。覆盖率统计已核对帧实际出现的帧间空闲、帧内断流和输出停顿。[回归脚本](../scripts/run_uvm.ps1)同时检查通过标记及错误、致命错误计数归零。可在项目根目录运行以下命令，复现 RTL 默认参数的测试。
-
-```powershell
-./scripts/run_uvm.ps1 -NLog2 11 -PLog2 3 -WIn 14 -TwArch 0 -OutReorder 1 -FrameBufferEn 0
+```text
+fft_axis_top (AMBA 8-bit 字节对齐 AXI4-Stream + 2 级 Skid + 16 深度 FWFT 弹性 FIFO)
+ ├── [P_LOG2 == 0] fft_r22sdf_core
+ │    ├── fft_mem     (SDP BRAM 含 DO_REG / 寄存 LUTRAM)
+ │    ├── fft_bf      (BF2I / BF2II / 平衡 CSD W8 / 收敛舍入)
+ │    └── fft_cmult   (8 拍 3 乘法 DSP48 旋转器 + 静态 fft_tw_rom.vh)
+ └── [P_LOG2 >= 1] fft_ssr_core
+      ├── fft_ctrl    (前瞻级间计数与方向队列)
+      ├── fft_stage   (AAGU + RCS/LCS + SP READ_FIRST 存储 + fft_bf + fft_twiddle)
+      │    ├── fft_mem
+      │    ├── fft_bf
+      │    └── fft_twiddle (共享双口 ROM 池 + 0-DSP W4/W8 + 8 拍 fft_cmult)
+      └── fft_reorder (可选自然序乒乓 BRAM 输出重排)
 ```
 
-本次 14 帧测试在原有 4 LSB 和 95 dB 门限下，最大复数误差为 **1.618 LSB**，最差有限 SQNR 为 **111.12 dB**。这些数据对应本次激励，改变输入范围和精度参数后需重新核对误差预算。[Vivado 对比脚本](../bench/vivado/synth_compare.tcl)使用独立模块综合。集成到目标工程后，还需按真实接口设置时序约束，检查布线后的建立时间和保持时间。
+---
+
+## 2. AMBA AXI4-Stream 接口与流控
+
+### 2.1 固定 8-bit 字节对齐 `TDATA`
+
+依据 AMBA IHI 0051A 规范，`s_axis_tdata` 与 `m_axis_tdata` 的位宽固定向上取整至 8-bit 字节边界：
+
+- 原始有效位宽：`S_RAW_W = 2 × W_IN × P`，`M_RAW_W = 2 × WO × P`；
+- 总线端口位宽：`TDATA_W = ((RAW_W + 7) / 8) × 8`；
+- 通道 `l`（`0 <= l < P`）打包位置：`[2*W*l +: W]` 为有符号实部 `Re`，`[2*W*l + W +: W]` 为有符号虚部 `Im`；
+- 当 `M_TDATA_W > M_RAW_W` 时，输出高位 `[M_TDATA_W-1 : M_RAW_W]` 固定补零（输入侧忽略高位填充位）。
+
+示例：
+- `P=1, W_IN=14`：`S_RAW_W=28 → s_axis_tdata[31:0]`（`[31:28]` 忽略）；非缩放 `WO=22`：`M_RAW_W=44 → m_axis_tdata[47:0]`（`[47:44] = 4'b0`）；
+- `P=4, W_IN=14`：`S_RAW_W=112 → s_axis_tdata[111:0]`（14 字节恰好整除，无填充位）。
+
+### 2.2 零组合穿透流控（Skid Buffer + FWFT Elastic FIFO）
+
+为保证 200 MHz（`P=1`）与 150+ MHz（`P=8`）高主频下的布局布线时序收敛，顶层彻底隔离输入、内核与输出三段反压路径：
+
+1. **输入端 2 级 Skid Buffer**：`s_axis_tready` 由寄存信号 `s_ready_q` 直接驱动，与 `s_axis_tvalid` 及下游 `m_axis_tready` **零组合通路**；
+2. **输出端 16 深度 FWFT 弹性 FIFO**：当 `m_axis_tready = 0` 时，输出寄存器保持 `m_axis_tvalid`/`m_axis_tdata`/`m_axis_tlast`/`m_axis_tuser` 严格不变，内核数据暂存至 16 深度 FIFO；当 `fifo_cnt_next >= 10` 时寄存拉高 `prog_full_q`，在下一拍同步拉低高扇出使能 `core_ce_q`（带 `max_fanout = 128` 综合属性），预留 6 拍余量防止溢出；
+3. **残帧防护外置解耦**：v2 刻意不在 IP 内部堆砌整帧乒乓缓冲（避免无谓增加 BRAM 与整帧延迟）。若系统上游存在"发送半帧后停住等待前帧结果"的死锁风险，请在 IP 输入前外接标准 **AXI4-Stream Data FIFO（Packet Mode）** 即可完全解耦。
+
+### 2.3 方向控制与帧界诊断
+
+- **FFT / IFFT 切换**：每帧第 0 次有效握手拍锁存 `s_axis_tuser`（`0` = FFT，`1` = IFFT），在内核流水中逐帧传递并同步输出至 `m_axis_tuser`，支持零空闲拍交替输入 FFT/IFFT；
+- **固定帧长与 `err_tlast`**：内部按每帧固定 `M = N / P` 次握手计数。若某拍握手时 `s_axis_tlast != (accepted_index == M - 1)`，次拍拉高 `err_tlast` 1 个时钟周期作为诊断脉冲，但不破坏后续固定帧节拍。
+
+---
+
+## 3. 定点算术、双缩放与旋转因子
+
+### 3.1 数值定义与双缩放模式
+
+- **正变换（FFT）**：`Y[k] = sum_{n=0}^{N-1} x[n] · exp(-j 2πnk/N)`；
+- **逆变换（IFFT）**：通过输入/输出复共轭复用正变换内核：`conj(FFT(conj(x))) = N · IFFT(x)`；
+- **非缩放（`SCALING_MODE = 0`）**：每级逐比特保留完整增长位宽，输出位宽 `WO = W_IN + 1 + N_LOG2`，无溢出风险；
+- **块缩放 $1/N$（`SCALING_MODE = 1`）**：逐级右移 `R` 位（等效总缩放 $1/N$），输出位宽恒定 `WO = W_IN + 1`；此时 IFFT 输出直接为标准归一化的 `IFFT(x)`。
+
+全链路中间级保留 `W_FRAC`（默认 4）位小数保护位，末级与缩放位宽裁剪处均采用 **奇进偶舍收敛舍入（Convergent Rounding）** 消除直流偏置。
+
+### 3.2 纯 3 乘法 DSP48 与单表对称 1/4 波 ROM
+
+- 凡周期 $2^{NB} \ge 16$ 的非平凡旋转因子均采用 8 拍 3 乘法 DSP48 复数旋转器（[`fft_cmult.v`](../rtl/fft_cmult.v)）：象限预旋转至第一象限后计算 `P1 = (x - y)·C`、`P2 = y·(C - S)`、`P3 = x·(C + S)`，并重构 `Re = P1 + P2`、`Im = P3 - P1`；
+- 旋转系数全部来自静态纯 Verilog-2001 头文件 [`rtl/include/fft_tw_rom.vh`](../rtl/include/fft_tw_rom.vh)（由 [`scripts/gen_twiddle_rom.py`](../scripts/gen_twiddle_rom.py) 生成并自检 0-ULP 误差）：仅存储 1 份 512 项 38-bit 小数 `cos` 主表，`sin` 由精确对称关系 `sin(idx) = (idx == 0) ? 0 : cos(512 - idx)` 推导；
+- 默认 `TW_W = 18` 精确匹配 Xilinx 7 系列 DSP48E1 的 18-bit B 端口；高动态范围大点数场景（如 `W_IN >= 16` 或 `N >= 1024` 非缩放）可选 `TW_W = 25`；
+- $W_4$（象限交换取反，1 拍）与 $W_8$（[`fft_bf.v`](../rtl/fft_bf.v) 中平衡三项加拆分 CSD `fft_csd_w8`，总 5 拍）完全 **0 DSP** 实现。
+
+---
+
+## 4. 空流水线实测延迟表
+
+以下为 `aresetn` 释放后空流水线、满速连续输入（`s_axis_tvalid=1, m_axis_tready=1`）条件下，从第 0 拍输入握手至第 0 拍输出握手的实测时钟周期数（`W_FRAC=4, TW_W=18, BAW=7`，由 Icarus Verilog 与 ModelSim 双重实测一致）：
+
+| 点数 `N` | 并行度 `P` | 每帧拍数 `M` | 内核引擎 | `OUT_REORDER=1`（自然序）延迟 | `OUT_REORDER=0`（原生序）延迟 |
+|---:|---:|---:|---|---:|---:|
+| 128 | 1 | 128 | R2^2 SDF | **296 拍** | **166 拍** |
+| 128 | 2 | 64 | SSR MDC | **322 拍** | **255 拍** |
+| 128 | 4 | 32 | SSR MDC | **154 拍** | **121 拍** |
+| 128 | 8 | 16 | SSR MDC | **94 拍** | **77 拍** |
+| 256 | 1 | 256 | R2^2 SDF | **558 拍** | **300 拍** |
+| 256 | 2 | 128 | SSR MDC | **593 拍** | **462 拍** |
+| 512 | 4 | 128 | SSR MDC | **500 拍** | **369 拍** |
+| 1024 | 1 | 1024 | R2^2 SDF | **2108 拍** | **1082 拍** |
+| 2048 | 1 | 2048 | R2^2 SDF | **4164 拍** | **2114 拍** |
+| 2048 | 8 | 256 | SSR MDC | **876 拍** | **617 拍** |
+
+> 解析模型：`P >= 2` 的内部核心流水线延迟由 [`rtl/include/fft_plan.vh`](../rtl/include/fft_plan.vh) 中的 `fp_mc_eop_cfg(N_LOG2, P_LOG2, BAW, OUT_REORDER)` 精确描述；AXI4-Stream 封装增加输入 Skid 与输出寄存开销（约 3~4 拍）。
+
+---
+
+## 5. 验证与签核闭环
+
+| 验证层级 | 工具链 | 覆盖内容 | 结果记录 |
+|---|---|---|---|
+| **零许可开源回归** | Icarus Verilog (`-g2005 -Wall`) + NumPy | 14 组正交配置（84 帧 FFT/IFFT）、`P=1,2,4,8`、`W_IN=8..24`、反压/气泡/间隔压力、字节补零断言、`TLAST` 故障注入、帧中复位恢复 | [`results/oss_sim_summary.txt`](../results/oss_sim_summary.txt)（14/14 PASS） |
+| **UVM 1.2 全量矩阵** | ModelSim SE-64 10.5 | 18 组配置（372 帧）、双向 SVA、定点 0-LSB 逐比特参考 + 双精度 SQNR/RMS 硬门限、5 维 + 3 交叉功能覆盖率 | [`results/v2_uvm_summary.txt`](../results/v2_uvm_summary.txt)（18/18 PASS，100% 覆盖） |
+| **三方全矩阵对比** | Vivado 2022.2 + MATLAB R2025a + ModelSim | 8 组正交工况（29 变体）同向量 5 帧精度 + 100 MHz OOC 综合资源/延迟对比 | [`results/full_matrix_benchmark.csv`](../results/full_matrix_benchmark.csv) |
+| **全布局布线签核** | Vivado 2022.2 Routed P&R | `xc7a35t` 200 MHz (`P=1 N=128`) 与 `xc7a200t` 150 MHz (`P=8 N=2048`)，WNS/WHS 全正且 Methodology 0/0 告警 | [`results/v2_routed_pr_summary.csv`](../results/v2_routed_pr_summary.csv) |

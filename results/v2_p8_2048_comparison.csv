@@ -1,0 +1,4 @@
+core,part,N,P,clock_ns,luts,ffs,bram_tiles,ramb18_eq,dsps,wns_ns,whs_ns,est_fmax_mhz
+"v1 default (SSR-CORDIC, P=8)",xc7a200tsbg484-1,2048,8,10.0,61071,50708,20.0,40,0,3.234,0.253,147.8
+"v2 Unscaled (TW=18, P=8)",xc7a200tsbg484-1,2048,8,10.0,20827,19255,23.5,47,81,4.297,0.228,175.3
+"v2 Scaled 1/N (TW=18, P=8)",xc7a200tsbg484-1,2048,8,10.0,17034,15180,19.5,39,60,4.447,0.228,180.1

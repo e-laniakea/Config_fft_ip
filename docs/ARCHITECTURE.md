@@ -1,81 +1,115 @@
-# Config_fft_ip architecture and integration
+# Config_fft_ip (v2) Architecture & Integration Guide
 
-[中文](ARCHITECTURE_CN.md) · [Project overview](../README.md)
+[中文](ARCHITECTURE_CN.md) · [Overview](../README.md) · [Timing Diagrams](TIMING_DIAGRAMS.md) · [Changelog](../CHANGELOG.md)
 
-The core processes `N = 2^N_LOG2` complex samples in `M = N/P` transfers, with `P = 2^P_LOG2` samples per transfer. It supports 128 through 2048 points in powers of two and 1, 2, 4 or 8 lanes. With continuous input, a ready receiver and a filled pipeline, throughput is `P × f_clk` complex samples per second.
+Each transform frame consists of `N = 2^N_LOG2` complex samples (`128..2048`), transferred across `P = 2^P_LOG2` parallel complex lanes (`1, 2, 4, 8`) in `M = N / P` valid beats. In steady state with continuous input and ready sink, throughput is strictly `P × f_clk` complex samples/second.
 
-## Choosing the input interface
+---
 
-| Interface | When to use it | Effect of gaps |
-|---|---|---|
-| [Native stream](../rtl/fft_ssr_top.v) | The source can supply one full frame on successive enabled edges. | Deasserting `ce` freezes all in-flight frames. |
-| [AXIS](../rtl/fft_ssr_axis_top.v), `FRAME_BUFFER_EN=0` (default) | A one-beat input register is sufficient and the source will finish any frame it starts. | An empty input register during an active frame stalls the entire core. |
-| AXIS, `FRAME_BUFFER_EN=1` | The source might pause partway through a frame while it waits for an earlier result. | Only complete frames enter the core. Earlier results can drain while a later frame remains incomplete. |
+## 1. Dual-Engine Architecture
 
-On the native interface, assert `sop` when `ce && sop_ready` is true. The next enabled edge accepts sample group zero. A new `sop` on the last enabled input beat starts the next frame without a gap. Sample `first_out`, `last_out` and `valid_out` on enabled edges. The controller captures `fft_ifft` per frame and maintains separate direction and occupancy histories, so overlapping FFT and IFFT frames can alternate.
+`fft_axis_top.v` selects one of two dedicated pure Verilog-2001 compute engines at elaboration time behind a single AMBA AXI4-Stream wrapper:
 
-On AXIS, each `tvalid && tready` rising edge transfers one beat. Lane zero occupies the least significant bits. Each lane packs `{imaginary, real}` in two signed fields of equal width. The bus widths are exactly `2 × P × W_IN` and `2 × P × WO` bits. Add padding in an adapter if the connected interconnect requires whole bytes. The first accepted `s_axis_tuser` selects FFT (`0`) or IFFT (`1`) for the entire frame. The output returns this tag throughout the frame.
+| Parallelism | Core Module | Architecture | Key Characteristics |
+|---|---|---|---|
+| `P = 1` (`P_LOG2=0`) | [`fft_r22sdf_core.v`](../rtl/fft_r22sdf_core.v) | Continuous-flow **Radix-$2^2$ SDF** | 1-cycle registered LUTRAM / 2-cycle BRAM `DO_REG` delay lines; arbitrary inter-frame gaps with zero drain stalls; **296-cycle** 128-pt latency and **6 DSP48E1** |
+| `P = 2, 4, 8` (`P_LOG2=1..3`) | [`fft_ssr_core.v`](../rtl/fft_ssr_core.v) | Mixed-radix DIF **SSR MDC** | Inlined AAGU + circular shift + single-port `READ_FIRST` banks ([`fft_stage.v`](../rtl/fft_stage.v)); pipelined R=1/2/3 butterflies ([`fft_bf.v`](../rtl/fft_bf.v)); lookahead control ([`fft_ctrl.v`](../rtl/fft_ctrl.v)); optional natural-order ping-pong BRAM reorder ([`fft_reorder.v`](../rtl/fft_reorder.v)) |
 
-The wrapper counts accepted transfers modulo `M`. Early or missing `s_axis_tlast` asserts the registered `frame_error` for the cycle after the offending transfer. The wrapper preserves the data and the fixed frame boundary. A stalled output holds `tvalid`, `tdata`, `tlast` and `tuser` until accepted. Synchronous active-high `rst` blocks input acceptance and clears pending transfers, frame counters and tags. Restart at the beginning of a frame.
+### Module Hierarchy
 
-**Partial-frame example.** If the source sends all of A and one beat of B, then waits for A, the default mode can leave both sides waiting. Buffered mode lets A drain when the receiver is ready. Two logical banks store `2 × N` complex samples, or `4 × N × W_IN` data bits, plus control and tags. The final accepted input commits a bank. A synchronous read at `sop` prefetches beat zero. The last prefetch releases the bank once its data is in the read register. If both banks are committed, the wrapper deasserts input ready until a bank becomes free. Downstream backpressure can still stop the core.
-
-## Frame order and arithmetic
-
-The [mixed-radix plan](../rtl/include/fft_ssr_plan.vh) uses `pc = max(1, P_LOG2)`, `Pc = 2^pc` internal lanes and `Mc = N/Pc` internal beats. For `P=1`, a gearbox joins successive input pairs and serializes output pairs. The two-lane core then advances on alternate enabled clocks while busy.
-
-The first and last decimation-in-frequency stages use radix `Pc`. The middle stages consume `N_LOG2 - 2 × pc` bits, placing any shorter digit first. The default 2048-point, eight-lane plan is `8 × 4 × 8 × 8`. Each [stage](../rtl/fft_ssr_stage.v) permutes lanes into memory banks, reads the prior block and applies a butterfly. A bank can read and write the same row on one edge. [Memory](../rtl/fft_ssr_mem.v) must return the old value in this case. The RTL selects a registered block RAM read when the row address width is at least `BAW` and an asynchronous distributed RAM read otherwise.
-
-`OUT_REORDER=1` uses a separate two-frame [output memory](../rtl/fft_ssr_out_reorder.v) to emit bins in natural order. With `OUT_REORDER=0`, raw sample index `i` maps to a bin as follows.
-
-1. Place the low `pc` bits of `i` in the high `pc` bits of the bin.
-2. For each remaining index bit `i[pc+q]`, copy it to bin bit `fp_cyclab(N_LOG2, pc, q)`.
-
-For `N=128, P=1`, natural bin 11 appears at raw index 52. This mapping also applies to the serialized pair. Bypassing reorder saves `Mc + fp_rdlat(N_LOG2 - pc + 1, BAW) + 1` internal enabled cycles. Double that saving for the scalar interface.
-
-The [core](../rtl/fft_ssr_core.v) computes an unscaled forward transform or `conj(FFT(conj(x)))`. Divide the inverse result by `N` externally for a normalized IFFT. Each output component is `WO = W_IN + 1 + N_LOG2` bits. The input sign extension permits conjugating the most negative value. Intermediate stages keep `W_FRAC` fractional bits, then [round ties to even](../rtl/fft_ssr_round.v).
-
-### Twiddle options
-
-| `TW_ARCH` | Arithmetic | Enabled cycles per inter-stage rotation |
-|---|---|---|
-| `0` | [Shift-and-add CORDIC](../rtl/fft_ssr_cordic.v), exact quadrant bypass | `ITER + 3` |
-| `1` | [Quarter-wave ROM](../rtl/fft_ssr_cmult.v), four real products | 8 |
-| `2` | Same coefficients, three real products and pre-adders | 8 |
-
-CORDIC retains the 24-bit input angle and appends four fractional bits internally. Its 28-bit arctangent constants reduce accumulated phase error. For `ITER >= 16` the last stage selects zero, one or two times the nominal small-angle shift according to the remaining phase. This keeps the pipeline length unchanged. Gain compensation uses the shift-and-add coefficient `10188014 / 2^24`. The radix-8 butterfly separately approximates `1/√2` with `11863283 / 2^24`.
-
-Both DSP modes use the quadrant-rotated pair `(x,y)` and quarter-wave coefficients `C,S` scaled by `2^(TW_W-2)`. Four products give `Re = xC - yS` and `Im = xS + yC`. Three products give the same expressions via `T = (x+y)C`, `Re = T - y(C+S)` and `Im = T - x(C-S)`. The sum `x+y` has an extra sign bit. Both paths round once, ties to even, after combining their products. The number of physical DSP blocks depends on operand widths and synthesis mapping.
-
-For the 128-point, single-lane, 14-bit [Artix-7 synthesis run](../results/hardware_metrics.csv), the three-product implementation used 34 DSP blocks versus 44 for the four-product implementation. Both unbuffered paths took 646 clocks and produced the same [five-frame accuracy metrics](../results/accuracy_metrics.csv). Recheck resource mapping for other widths and targets.
-
-## Latency from an empty pipeline
-
-Count rising-edge intervals, assuming the source keeps valid asserted, the sink stays ready and the native clock enable stays high. Let `Lcore = fp_mc_eop_cfg(N_LOG2, pc, fp_twlat(TW_ARCH, ITER), BAW, OUT_REORDER)`. The [controller](../rtl/fft_ssr_mcl.v) tracks `floor(Lcore / Mc) + 2` prior windows.
-
-| Measurement | Clock intervals |
-|---|---|
-| Native beat zero to first downstream sample, `P >= 2` | `Lnative = Lcore` |
-| Same measurement, `P = 1` | `Lnative = 2 × Lcore + 1` |
-| First AXIS input handshake to first output handshake, streaming | `Lnative + 3` |
-| Same AXIS measurement, buffered | `Lnative + M + 2` |
-
-The native count starts with data, one enabled edge after `sop`. The AXIS count includes input staging, frame announcement and the registered output. Buffering adds `M - 1` clocks to the streaming count. For `N=2048, P=8, TW_ARCH=2, OUT_REORDER=1` the [measured latencies](../results/axis_buffer.txt) are 859 native, 862 streaming and 1117 buffered clocks. Stalls and waiting for a new input window can add latency.
-
-## Verification and limits
-
-| Check | Evidence and scope |
-|---|---|
-| [Native sweep](../results/sweep_summary.txt) | 63 configurations with adjacent FFT and IFFT impulses. It samples all lane counts, rotation modes and reorder choices at 128 and 2048 points, plus selected intermediate lengths. |
-| [AXIS tests](../results/axis_buffer.txt) | Five configurations in both input modes cover contiguous frames, a partial next frame, malformed TLAST, backpressure and reset. |
-| [UVM regression](../results/uvm_summary.txt) | 20 configurations and 255 checked frames, including 24-bit DC inputs with 36-bit outputs. These DC cases establish monitor width and sign handling. Full-scale accuracy on other spectra needs separate tests. |
-| [DSP equivalence](../results/dsp_equiv.txt) | [Python and Icarus](../scripts/run_dsp_equiv.py) compared 180,589 outputs in 21 configurations with an independent full-circle integer reference. Four deliberate faults in temporary copies were detected. |
-| [Formal checks](../results/formal_summary.txt) | [Yosys induction](../scripts/run_formal.py) proves the listed wrapper safety properties for `N=128`, `P=1,8` and both input modes, assuming reset on the first edge. Core responses are unconstrained. Numerical correctness and eventual output require separate checks. |
-
-The [UVM scoreboard](../tb/uvm/fft_uvm_pkg.sv) retains signed samples through 36 bits, decodes native order independently and compares each bin with a double-precision DFT. It measures actual gaps, bubbles and output stalls on checked frames. The [runner](../scripts/run_uvm.ps1) requires a pass message and zero error and fatal counts. To reproduce the RTL default configuration, run the following command from the project root.
-
-```powershell
-./scripts/run_uvm.ps1 -NLog2 11 -PLog2 3 -WIn 14 -TwArch 0 -OutReorder 1 -FrameBufferEn 0
+```text
+fft_axis_top (Byte-aligned AMBA AXI4-Stream + 2-entry skid + 16-deep FWFT elastic FIFO)
+ ├── [P_LOG2 == 0] fft_r22sdf_core
+ │    ├── fft_mem     (SDP BRAM w/ DO_REG & registered LUTRAM)
+ │    ├── fft_bf      (BF2I / BF2II / balanced CSD W8 / convergent rounding)
+ │    └── fft_cmult   (8-cycle 3-mult DSP48 rotator + static fft_tw_rom.vh)
+ └── [P_LOG2 >= 1] fft_ssr_core
+      ├── fft_ctrl    (Lookahead stage counters & frame direction queue)
+      ├── fft_stage   (AAGU + RCS/LCS + SP READ_FIRST banks + fft_bf + fft_twiddle)
+      │    ├── fft_mem
+      │    ├── fft_bf
+      │    └── fft_twiddle (Shared dual-port ROM pool + 0-DSP W4/W8 + 8-cycle fft_cmult)
+      └── fft_reorder (Optional natural-order ping-pong BRAM output buffer)
 ```
 
-The 14-frame run measured a maximum complex error of **1.618 LSB** and a minimum finite SQNR of **111.12 dB** at the existing 4 LSB and 95 dB limits. These values describe this test set. Recheck the error budget for each input range and precision setting. The [Vivado comparison](../bench/vivado/synth_compare.tcl) measures out-of-context synthesis. Validate the integrated design with actual I/O constraints and post-route setup and hold checks.
+---
+
+## 2. AMBA AXI4-Stream Interface & Flow Control
+
+### 2.1 Fixed 8-Bit Byte-Aligned `TDATA`
+
+Per AMBA IHI 0051A, both `s_axis_tdata` and `m_axis_tdata` are rounded up to 8-bit byte boundaries:
+
+- Payload widths: `S_RAW_W = 2 × W_IN × P`, `M_RAW_W = 2 × WO × P`;
+- Port widths: `TDATA_W = ((RAW_W + 7) / 8) × 8`;
+- Lane `l` (`0 <= l < P`) layout: `[2*W*l +: W]` is signed `Re`, `[2*W*l + W +: W]` is signed `Im`;
+- Upper padding bits `[M_TDATA_W-1 : M_RAW_W]` on `m_axis_tdata` are strictly driven to `0` (verified by both SVA and open-source testbench assertions); upper pad bits on `s_axis_tdata` are ignored.
+
+Examples:
+- `P=1, W_IN=14`: `S_RAW_W=28 → s_axis_tdata[31:0]` (`[31:28]` ignored); unscaled `WO=22`: `M_RAW_W=44 → m_axis_tdata[47:0]` (`[47:44] = 4'b0`);
+- `P=4, W_IN=14`: `S_RAW_W=112 → s_axis_tdata[111:0]` (exact 14-byte width, zero padding).
+
+### 2.2 Zero Combinational Paths (Skid Buffer + FWFT Elastic FIFO)
+
+To close timing cleanly at 200 MHz (`P=1`) and 150+ MHz (`P=8`) on Artix-7 -1:
+
+1. **2-Entry Input Skid Buffer**: `s_axis_tready` is driven directly by registered `s_ready_q`, breaking all combinational loops from `s_axis_tvalid` and `m_axis_tready`;
+2. **16-Deep Output FWFT Elastic FIFO**: Under backpressure (`m_axis_tready = 0`), output registers hold `m_axis_tvalid`/`tdata`/`tlast`/`tuser` strictly stable while buffering core beats into the 16-entry FIFO. Once `fifo_cnt_next >= 10`, registered `prog_full_q` asserts and synchronously deasserts `core_ce_q` (`max_fanout = 128`) on the next clock edge, leaving 6 entries of headroom against overflow;
+3. **External Packet Buffering**: v2 intentionally omits an internal full-frame ping-pong buffer to save BRAM and latency. If an upstream producer can stall mid-frame while waiting for a prior frame's output, insert a standard **AXI4-Stream Data FIFO in Packet Mode** ahead of `fft_axis_top`.
+
+### 2.3 Direction Control & Framing Diagnostics
+
+- **FFT / IFFT Selection**: `s_axis_tuser` is latched on beat 0 of every accepted frame (`0` = FFT, `1` = IFFT) and propagated through the pipeline to `m_axis_tuser`, supporting zero-bubble alternating FFT/IFFT streams;
+- **Fixed Framing & `err_tlast`**: Input beats are counted modulo `M = N / P`. If `s_axis_tlast != (accepted_index == M - 1)` on any input handshake, `err_tlast` pulses high for 1 clock cycle without disturbing the fixed `M`-beat frame cadence.
+
+---
+
+## 3. Fixed-Point Arithmetic, Dual Scaling & Twiddles
+
+### 3.1 Transform Definitions & Dual Scaling
+
+- **Forward FFT**: `Y[k] = sum_{n=0}^{N-1} x[n] · exp(-j 2πnk/N)`;
+- **Inverse FFT**: Computed via input/output complex conjugation on the forward core: `conj(FFT(conj(x))) = N · IFFT(x)`;
+- **Unscaled (`SCALING_MODE = 0`)**: Full bit growth across every stage (`WO = W_IN + 1 + N_LOG2`), overflow-free for all inputs;
+- **Block-Scaled $1/N$ (`SCALING_MODE = 1`)**: Stage-by-stage `>> R` scaling (total $1/N$), fixed output width `WO = W_IN + 1`; IFFT output equals normalized `IFFT(x)`.
+
+All intermediate stages retain `W_FRAC` (default 4) fractional guard bits, and all width reductions use unbiased **half-to-even convergent rounding**.
+
+### 3.2 Pure 3-Multiplier DSP48 & Single Symmetric Quarter-Wave ROM
+
+- Non-trivial twiddles with period $2^{NB} \ge 16$ use an 8-cycle 3-multiplier DSP48 complex rotator ([`fft_cmult.v`](../rtl/fft_cmult.v)): quadrant pre-rotation to $[0, \pi/2)$ followed by `P1 = (x - y)·C`, `P2 = y·(C - S)`, `P3 = x·(C + S)`, reconstructing `Re = P1 + P2`, `Im = P3 - P1`;
+- Twiddle coefficients come from pure Verilog-2001 static functions in [`rtl/include/fft_tw_rom.vh`](../rtl/include/fft_tw_rom.vh) (generated and 0-ULP self-verified by [`scripts/gen_twiddle_rom.py`](../scripts/gen_twiddle_rom.py)): a single 512-entry 38-frac-bit master cosine table with exact sine symmetry `sin(idx) = (idx == 0) ? 0 : cos(512 - idx)`;
+- Default `TW_W = 18` fits a single 18-bit DSP48E1 B-port; select `TW_W = 25` for wide-input or long unscaled high-SQNR designs;
+- $W_4$ (1-cycle swap/negate) and $W_8$ (5-cycle balanced ternary CSD `fft_csd_w8` in [`fft_bf.v`](../rtl/fft_bf.v)) consume **0 DSPs**.
+
+---
+
+## 4. Measured Empty-Pipeline Latencies
+
+Measured clock cycles from first input handshake (`s_axis_tvalid && s_axis_tready`) to first output handshake (`m_axis_tvalid && m_axis_tready`) on an empty pipeline under continuous streaming (`W_FRAC=4, TW_W=18, BAW=7`, verified identically in Icarus Verilog and ModelSim):
+
+| Transform `N` | Lanes `P` | Beats/Frame `M` | Core | `OUT_REORDER=1` (Natural) | `OUT_REORDER=0` (Native) |
+|---:|---:|---:|---|---:|---:|
+| 128 | 1 | 128 | R2^2 SDF | **296 cyc** | **166 cyc** |
+| 128 | 2 | 64 | SSR MDC | **322 cyc** | **255 cyc** |
+| 128 | 4 | 32 | SSR MDC | **154 cyc** | **121 cyc** |
+| 128 | 8 | 16 | SSR MDC | **94 cyc** | **77 cyc** |
+| 256 | 1 | 256 | R2^2 SDF | **558 cyc** | **300 cyc** |
+| 256 | 2 | 128 | SSR MDC | **593 cyc** | **462 cyc** |
+| 512 | 4 | 128 | SSR MDC | **500 cyc** | **369 cyc** |
+| 1024 | 1 | 1024 | R2^2 SDF | **2108 cyc** | **1082 cyc** |
+| 2048 | 1 | 2048 | R2^2 SDF | **4164 cyc** | **2114 cyc** |
+| 2048 | 8 | 256 | SSR MDC | **876 cyc** | **617 cyc** |
+
+> Analytical core latency for `P >= 2` is defined in [`rtl/include/fft_plan.vh`](../rtl/include/fft_plan.vh) (`fp_mc_eop_cfg`); the AXI4-Stream wrapper adds ~3–4 cycles for input skid and output registering.
+
+---
+
+## 5. Verification & Signoff Closure
+
+| Layer | Toolchain | Scope | Evidence |
+|---|---|---|---|
+| **Zero-License OSS Regression** | Icarus Verilog (`-g2005 -Wall`) + NumPy | 14 orthogonal configs (84 FFT/IFFT frames), `P=1,2,4,8`, `W_IN=8..24`, backpressure/bubbles/gaps, zero-pad checks, `TLAST` fault injection, mid-frame reset recovery | [`results/oss_sim_summary.txt`](../results/oss_sim_summary.txt) (14/14 PASS) |
+| **UVM 1.2 Full Matrix** | ModelSim SE-64 10.5 | 18 configs (372 frames), bidirectional SVA, 0-LSB bit-exact fixed-point ref + active SQNR/RMS gates, 5D + 3 cross functional coverage | [`results/v2_uvm_summary.txt`](../results/v2_uvm_summary.txt) (18/18 PASS, 100% cov) |
+| **3-Way Full Matrix** | Vivado 2022.2 + MATLAB R2025a + ModelSim | 8 orthogonal cases (29 variants), identical 5-frame vectors + 100 MHz OOC utilization/timing | [`results/full_matrix_benchmark.csv`](../results/full_matrix_benchmark.csv) |
+| **Routed P&R Signoff** | Vivado 2022.2 Place & Route | `xc7a35t` 200 MHz (`P=1 N=128`) & `xc7a200t` 150 MHz (`P=8 N=2048`), positive WNS/WHS & 0/0 Methodology warnings | [`results/v2_routed_pr_summary.csv`](../results/v2_routed_pr_summary.csv) |

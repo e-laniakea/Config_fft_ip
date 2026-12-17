@@ -1,0 +1,41 @@
+core,frame,scale_factor,sqnr_dB,complex_rms_LSB,max_complex_error_LSB
+v2 Unscaled (TW=18),impulse,1,inf,0.000000,0.000000
+v2 Unscaled (TW=18),single_tone,1,102.9990,0.480623,2.265131
+v2 Unscaled (TW=18),multi_tone,1,97.8006,0.466367,2.269400
+v2 Unscaled (TW=18),chirp,1,100.4170,0.593093,1.468721
+v2 Unscaled (TW=18),noise,1,100.0911,0.741638,1.583955
+v2 Unscaled (TW=25),impulse,1,inf,0.000000,0.000000
+v2 Unscaled (TW=25),single_tone,1,112.2112,0.166416,0.654170
+v2 Unscaled (TW=25),multi_tone,1,101.4046,0.307985,0.772217
+v2 Unscaled (TW=25),chirp,1,104.4267,0.373801,0.723534
+v2 Unscaled (TW=25),noise,1,105.1666,0.413442,0.739597
+v2 Scaled 1/N (TW=18),impulse,0.0078125,81.2776,0.007812,0.007812
+v2 Scaled 1/N (TW=18),single_tone,0.0078125,83.1860,0.036749,0.175249
+v2 Scaled 1/N (TW=18),multi_tone,0.0078125,75.2548,0.048844,0.262534
+v2 Scaled 1/N (TW=18),chirp,0.0078125,60.7060,0.448193,0.700656
+v2 Scaled 1/N (TW=18),noise,0.0078125,62.2007,0.454464,0.804529
+v1 SSR-CORDIC,impulse,1,inf,0.000000,0.000000
+v1 SSR-CORDIC,single_tone,1,112.4604,0.161708,0.693416
+v1 SSR-CORDIC,multi_tone,1,101.0041,0.322518,0.779349
+v1 SSR-CORDIC,chirp,1,104.5444,0.368771,0.739417
+v1 SSR-CORDIC,noise,1,105.1931,0.412184,0.781157
+v1 SSR-DSP (4-mult),impulse,1,inf,0.000000,0.000000
+v1 SSR-DSP (4-mult),single_tone,1,112.3621,0.163550,0.693416
+v1 SSR-DSP (4-mult),multi_tone,1,101.2935,0.311950,0.846916
+v1 SSR-DSP (4-mult),chirp,1,104.8879,0.354471,0.646573
+v1 SSR-DSP (4-mult),noise,1,105.1057,0.416352,0.760661
+v1 SSR-DSP3 (3-mult),impulse,1,inf,0.000000,0.000000
+v1 SSR-DSP3 (3-mult),single_tone,1,112.3621,0.163550,0.693416
+v1 SSR-DSP3 (3-mult),multi_tone,1,101.2935,0.311950,0.846916
+v1 SSR-DSP3 (3-mult),chirp,1,104.8879,0.354471,0.646573
+v1 SSR-DSP3 (3-mult),noise,1,105.1057,0.416352,0.760661
+Xilinx XFFT v9.1,impulse,1,inf,0.000000,0.000000
+Xilinx XFFT v9.1,single_tone,1,94.5736,1.267876,6.799898
+Xilinx XFFT v9.1,multi_tone,1,86.4641,1.720106,5.076893
+Xilinx XFFT v9.1,chirp,1,88.5561,2.323630,5.460187
+Xilinx XFFT v9.1,noise,1,90.5944,2.213227,6.806928
+MATLAB HDL Coder,impulse,1,inf,0.000000,0.000000
+MATLAB HDL Coder,single_tone,1,77.6230,8.924927,57.453489
+MATLAB HDL Coder,multi_tone,1,77.1053,5.052390,25.088361
+MATLAB HDL Coder,chirp,1,76.8347,8.958609,22.605221
+MATLAB HDL Coder,noise,1,77.0231,10.558214,29.325729

@@ -1,104 +1,23 @@
 {
   "signal": [
-    [
-      "Input",
-      {
-        "name": "edge",
-        "wave": "33333333",
-        "data": [
-          "32",
-          "33",
-          "34",
-          "35",
-          "36",
-          "37",
-          "38",
-          "39"
-        ]
-      },
-      {
-        "name": "s_axis_tvalid",
-        "wave": "1......."
-      },
-      {
-        "name": "s_axis_tready",
-        "wave": "1......."
-      },
-      {
-        "name": "s_axis_tdata",
-        "wave": "55555555",
-        "data": [
-          "A28",
-          "A29",
-          "A30",
-          "A31",
-          "B0",
-          "B1",
-          "B2",
-          "B3"
-        ]
-      },
-      {
-        "name": "s_axis_tuser",
-        "wave": "0...1..."
-      },
-      {
-        "name": "s_axis_tlast",
-        "wave": "0..10..."
-      }
-    ],
-    [
-      "Output",
-      {
-        "name": "edge",
-        "wave": "33333333",
-        "data": [
-          "229",
-          "230",
-          "231",
-          "232",
-          "233",
-          "234",
-          "235",
-          "236"
-        ]
-      },
-      {
-        "name": "m_axis_tvalid",
-        "wave": "1......."
-      },
-      {
-        "name": "m_axis_tready",
-        "wave": "1......."
-      },
-      {
-        "name": "m_axis_tdata",
-        "wave": "77777777",
-        "data": [
-          "Y28",
-          "Y29",
-          "Y30",
-          "Y31",
-          "Z0",
-          "Z1",
-          "Z2",
-          "Z3"
-        ]
-      },
-      {
-        "name": "m_axis_tuser",
-        "wave": "0...1..."
-      },
-      {
-        "name": "m_axis_tlast",
-        "wave": "0..10..."
-      }
-    ]
+    { "name": "aclk",          "wave": "p.|....|..|...|..", "period": 1 },
+    { "name": "s_axis_tvalid", "wave": "1.|....|.0|...|.." },
+    { "name": "s_axis_tready", "wave": "1.|....|..|...|.." },
+    { "name": "s_axis_tuser",  "wave": "0.|..1.|.0|...|.." },
+    { "name": "s_axis_tlast",  "wave": "0.|.10.|10|...|.." },
+    { "name": "s_axis_tdata",  "wave": "55|5566|6x|...|..", "data": ["A0", "A1", "A30", "A31", "B0", "B1", "B31"] },
+    {},
+    { "name": "m_axis_tvalid", "wave": "0.|....|..|1..|.0" },
+    { "name": "m_axis_tready", "wave": "1.|....|..|...|.." },
+    { "name": "m_axis_tuser",  "wave": "0.|....|..|..1|.0" },
+    { "name": "m_axis_tlast",  "wave": "0.|....|..|.10|10" },
+    { "name": "m_axis_tdata",  "wave": "x.|....|..|337|7x", "data": ["Y30", "Y31", "Z0", "Z31"] }
   ],
   "head": {
-    "text": "FFT-06   /   FFT to IFFT"
+    "text": "FFT-06   /   Back-to-Back Alternating FFT (tuser=0, A->Y) and IFFT (tuser=1, B->Z) Frames"
   },
-  "config": {
-    "hscale": 2
-  }
+  "foot": {
+    "text": "s_axis_tuser is latched on beat 0 of each frame (A0=0, B0=1) and propagated seamlessly to m_axis_tuser (Y=0, Z=1)"
+  },
+  "config": { "hscale": 2 }
 }

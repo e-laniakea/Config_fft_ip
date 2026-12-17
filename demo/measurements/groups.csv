@@ -1,9 +1,0 @@
-﻿group,name,matched,total,detail
-fft_w24,128 点 FFT / IFFT · n128_w24_a2,1536,1536,正逆各 6 帧，复数逐点比较。峰值 0.7552 LSB，最低 SQNR 174.60 dB。满足精度门限。
-fft_w14,128 点 FFT / IFFT · n128_w14_a2,1536,1536,正逆各 6 帧，复数逐点比较。峰值 0.7641 LSB，最低 SQNR 114.64 dB。满足精度门限。
-fft_n128_w24_a1,128 点 FFT / IFFT · n128_w24_a1,1536,1536,正逆各 6 帧，复数逐点比较。峰值 0.7552 LSB，最低 SQNR 174.60 dB。满足精度门限。
-fft_n128_w15_a1,128 点 FFT / IFFT · n128_w15_a1,1536,1536,正逆各 6 帧，复数逐点比较。峰值 0.9664 LSB，最低 SQNR 120.86 dB。满足精度门限。
-fft_edge_w8,128 点 FFT / IFFT · edge_w8,1536,1536,正逆各 6 帧，复数逐点比较。峰值 0.9490 LSB，最低 SQNR 77.34 dB。仅定点结果一致，未满足 4 LSB / 95 dB。
-fft_edge_iter8,128 点 FFT / IFFT · edge_iter8,1536,1536,正逆各 6 帧，复数逐点比较。峰值 7268.4450 LSB，最低 SQNR 41.31 dB。仅定点结果一致，未满足 4 LSB / 95 dB。
-fft_edge_tw8,128 点 FFT / IFFT · edge_tw8,1536,1536,正逆各 6 帧，复数逐点比较。峰值 11323.4306 LSB，最低 SQNR 33.06 dB。仅定点结果一致，未满足 4 LSB / 95 dB。
-fft_edge_f0,128 点 FFT / IFFT · edge_f0,1536,1536,正逆各 6 帧，复数逐点比较。峰值 15.0708 LSB，最低 SQNR 89.50 dB。仅定点结果一致，未满足 4 LSB / 95 dB。

@@ -1,119 +1,100 @@
-# Config_fft_ip · Interface timing
+# Config_fft_ip (v2) · Interface Timing Diagrams
 
-[Home](../README.md) · [中文](TIMING_DIAGRAMS_CN.md) · [Architecture](ARCHITECTURE.md) · [Regression](../results/axis_buffer.txt)
+[Overview](../README.md) · [中文](TIMING_DIAGRAMS_CN.md) · [Architecture](ARCHITECTURE.md) · [OSS Sim Summary](../results/oss_sim_summary.txt)
 
-`s_axis_tuser` is captured on the first transfer of each frame: 0 selects FFT, 1 selects IFFT. Frame A is an FFT and B an IFFT; Y and Z name their output **beats**, not numerical results. The example packs four complex samples into each of 32 transfers. `core_ce` and `core_sop` are internal probes. FB abbreviates `FRAME_BUFFER_EN`.
+This guide documents the cycle-accurate AMBA AXI4-Stream timing of `fft_axis_top` (v2), verified against Icarus Verilog RTL simulation. All registers update on rising `aclk` with synchronous active-low `aresetn`. `s_axis_tuser` is latched on beat 0 of every frame (`0` = FFT, `1` = IFFT). `A`/`B` denote input frame beat indices and `Y`/`Z` denote corresponding output beat indices. `core_ce_q`, `core_sop`, `b0_v`, `fifo_cnt`, and `prog_full_q` are internal observation points.
 
-**Reading the figures.** In cycle traces, Cn is the value sampled at rising edge n, before register updates. The first cell starts at the leftmost tick. A change caused by Cn appears at Cn+1. Illustrations compress time; do not infer electrical limits. X means ignored or unspecified, Z means high impedance. Payloads and addresses are hexadecimal; counters are decimal.
+**Reading the diagrams**: Cycle-accurate plots (FFT-01, FFT-04, FFT-08) show values sampled just before rising edge `Cn`; state changes caused by `Cn` appear at `Cn+1`. Diagrams with `//` breaks omit steady-state middle beats. Re-render all standalone SVGs offline with `python scripts/render_timing.py`.
 
 ## Index
 
-- [FFT-01 · Reset and first accept](#fft-01)
-- [FFT-02 · Native frame and latency](#fft-02)
-- [FFT-03 · AXI4-Stream frame](#fft-03)
-- [FFT-04 · Input bubbles](#fft-04)
-- [FFT-05 · Stall on the final beat](#fft-05)
-- [FFT-06 · FFT to IFFT](#fft-06)
-- [FFT-07 · Four lanes per transfer](#fft-07)
-- [FFT-08 · Early and missing TLAST](#fft-08)
-- [FFT-09 · Partial next frame](#fft-09)
+- [FFT-01 · Synchronous Active-Low Reset & First Handshake](#fft-01)
+- [FFT-02 · Single-Stream P=1 Radix-2² SDF Frame & Latency](#fft-02)
+- [FFT-03 · Multi-Lane P=4 SSR MDC Frame & Latency](#fft-03)
+- [FFT-04 · Mid-Frame Input Bubbles & Skid Buffer Drain](#fft-04)
+- [FFT-05 · Output Backpressure & 16-Deep FWFT Elastic FIFO Decoupling](#fft-05)
+- [FFT-06 · Back-to-Back Alternating FFT & IFFT Frames](#fft-06)
+- [FFT-07 · AMBA 8-Bit Byte-Aligned TDATA Lane Packing](#fft-07)
+- [FFT-08 · Early & Missing TLAST Framing Diagnostics](#fft-08)
+
+---
 
 ## FFT-01
 
-**Reset and first accept** · Cycle trace · [WaveJSON](timing/src/fft-01.json) · [SVG](timing/svg/fft-01.svg)
+**Synchronous Active-Low Reset & First Handshake** · Cycle-accurate · [WaveJSON](timing/src/fft-01.json) · [SVG](timing/svg/fft-01.svg)
 
-`N=128 · P=4 · W_IN=14 · TW_ARCH=0 · OUT_REORDER=1 · FRAME_BUFFER_EN=0`
+`N=128 · P=4 · W_IN=14 · TW_W=18 · OUT_REORDER=1 · SCALING_MODE=0`
 
-![FFT-01 · Reset and first accept](timing/svg/fft-01.svg)
+![FFT-01 · Reset and First Handshake](timing/svg/fft-01.svg)
 
-At C3 the first word enters the input register. C4 announces SOP internally; A1 waits until C5.
+While `aresetn = 0`, both `s_axis_tready` and `m_axis_tvalid` stay low. After reset releases at `C2`, registered `s_axis_tready` asserts at `C3` and accepts beat `A0`. `C4` accepts `A1` while asserting internal `core_sop`; at `C5`, the 2-entry skid buffer shifts `A0` into the SSR core and `A1` into `b0` with a single-cycle `s_axis_tready = 0` (`A2` held), then accepts continuously from `C6` onward.
 
 ## FFT-02
 
-**Native frame and latency** · Illustration / selected events · [WaveJSON](timing/src/fft-02.json) · [SVG](timing/svg/fft-02.svg)
+**Single-Stream P=1 Radix-2² SDF Frame & Latency** · Key events · [WaveJSON](timing/src/fft-02.json) · [SVG](timing/svg/fft-02.svg)
 
-`N=128 · P=4 · W_IN=14 · TW_ARCH=0 · OUT_REORDER=1 · ce=1`
+`N=128 · P=1 · W_IN=14 · TW_W=18 · OUT_REORDER=1 · SCALING_MODE=0`
 
-![FFT-02 · Native frame and latency](timing/svg/fft-02.svg)
+![FFT-02 · P=1 Frame Transfer](timing/svg/fft-02.svg)
 
-C3 accepts SOP; present A0 on the next enabled edge C4. Y0 is sampled at C199: 195 enabled intervals. With ce low, do not count held levels twice.
+`C3` accepts `A0` and `C130` finishes beat `A127` with `s_axis_tlast = 1`. The first output beat `Y0` appears at `C299` (**exact 296-cycle latency**) and `Y127` finishes at `C426` with `m_axis_tlast = 1`.
 
 ## FFT-03
 
-**AXI4-Stream frame** · Illustration / selected events · [WaveJSON](timing/src/fft-03.json) · [SVG](timing/svg/fft-03.svg)
+**Multi-Lane P=4 SSR MDC Frame & Latency** · Key events · [WaveJSON](timing/src/fft-03.json) · [SVG](timing/svg/fft-03.svg)
 
-`N=128 · P=4 · W_IN=14 · TW_ARCH=0 · OUT_REORDER=1 · FRAME_BUFFER_EN=0`
+`N=128 · P=4 · W_IN=14 · TW_W=18 · OUT_REORDER=1 · SCALING_MODE=0`
 
-![FFT-03 · AXI4-Stream frame](timing/svg/fft-03.svg)
+![FFT-03 · P=4 Frame Transfer](timing/svg/fft-03.svg)
 
-A0 enters at C3. The first output transfers at C201 (198 clocks). A31 closes the input frame; Y31 closes the output at C232. Edge numbers jump over omitted beats.
+Each frame takes `M = 128 / 4 = 32` beats. `C3` accepts `A0`, `C35` finishes `A31` (`s_axis_tlast = 1`), `C157` outputs `Y0` (**exact 154-cycle latency**), and `C188` outputs `Y31`.
 
 ## FFT-04
 
-**Input bubbles** · Cycle trace · [WaveJSON](timing/src/fft-04.json) · [SVG](timing/svg/fft-04.svg)
+**Mid-Frame Input Bubbles & Skid Buffer Drain** · Cycle-accurate · [WaveJSON](timing/src/fft-04.json) · [SVG](timing/svg/fft-04.svg)
 
-`N=128 · P=4 · W_IN=14 · TW_ARCH=0 · OUT_REORDER=1 · FRAME_BUFFER_EN=0`
+`N=128 · P=4 · W_IN=14 · TW_W=18 · OUT_REORDER=1 · SCALING_MODE=0`
 
-![FFT-04 · Input bubbles](timing/svg/fft-04.svg)
+![FFT-04 · Input Bubbles](timing/svg/fft-04.svg)
 
-C7 still consumes the staged word. C8–C10 pause the core; the C10 handshake refills staging. Only accepted words advance the frame index.
+When `s_axis_tvalid` drops at `C6`, skid slot `b0` still drains `A1` into the core. During `C7–C9`, `b0_v = 0` and `core_ce_q = 0` cleanly freeze the pipeline. When `s_axis_tvalid` returns at `C9` with `A2`, `core_ce_q` resumes synchronously at `C10` with zero dropped beats.
 
 ## FFT-05
 
-**Stall on the final beat** · Cycle trace · [WaveJSON](timing/src/fft-05.json) · [SVG](timing/svg/fft-05.svg)
+**Output Backpressure & 16-Deep FWFT Elastic FIFO Decoupling** · Key events · [WaveJSON](timing/src/fft-05.json) · [SVG](timing/svg/fft-05.svg)
 
-`N=128 · P=4 · W_IN=14 · TW_ARCH=0 · OUT_REORDER=1 · FRAME_BUFFER_EN=0`
+`N=128 · P=4 · W_IN=14 · TW_W=18 · OUT_REORDER=1 · SCALING_MODE=0`
 
-![FFT-05 · Stall on the final beat](timing/svg/fft-05.svg)
+![FFT-05 · Output Backpressure](timing/svg/fft-05.svg)
 
-READY drops at C232. Y31, TLAST and TUSER stay stable through C235, when the sink finally accepts Y31. Z0 follows at C236.
+When downstream deasserts `m_axis_tready`, `m_axis_tvalid` and `Y1` remain strictly stable. The internal 16-deep FIFO absorbs core beats up to `fifo_cnt = 10`, asserting registered `prog_full_q` and synchronously stalling `core_ce_q` on the next edge (`fifo_cnt` settles at `11/16`, leaving 5 headroom slots) with **zero combinational path** from `m_axis_tready`. Once `m_axis_tready` returns, `Y1, Y2, ...` pop immediately and `core_ce_q` resumes automatically.
 
 ## FFT-06
 
-**FFT to IFFT** · Illustration / selected events · [WaveJSON](timing/src/fft-06.json) · [SVG](timing/svg/fft-06.svg)
+**Back-to-Back Alternating FFT & IFFT Frames** · Key events · [WaveJSON](timing/src/fft-06.json) · [SVG](timing/svg/fft-06.svg)
 
-`N=128 · P=4 · W_IN=14 · TW_ARCH=0 · OUT_REORDER=1 · FRAME_BUFFER_EN=0`
+`N=128 · P=4 · W_IN=14 · TW_W=18 · OUT_REORDER=1 · SCALING_MODE=0`
 
-![FFT-06 · FFT to IFFT](timing/svg/fft-06.svg)
+![FFT-06 · Alternating FFT and IFFT](timing/svg/fft-06.svg)
 
-Two different time windows. B0 selects IFFT on C36, directly after A31. The corresponding output tag changes on Z0, not on the last FFT beat.
+Frame A (`A0..A31`, `s_axis_tuser = 0` FFT) is followed immediately by Frame B (`B0..B31`, `s_axis_tuser = 1` IFFT) with zero idle cycles. Output transitions seamlessly from `Y31` (`m_axis_tuser = 0`) to `Z0..Z31` (`m_axis_tuser = 1`).
 
 ## FFT-07
 
-**Four lanes per transfer** · Illustration / selected events · [WaveJSON](timing/src/fft-07.json) · [SVG](timing/svg/fft-07.svg)
+**AMBA 8-Bit Byte-Aligned TDATA Lane Packing** · Bitfield · [WaveJSON](timing/src/fft-07.json) · [SVG](timing/svg/fft-07.svg)
 
-`N=128 · P=4 · W_IN=14 · TW_ARCH=0 · OUT_REORDER=1`
+![FFT-07 · Byte-Aligned Lane Packing](timing/svg/fft-07.svg)
 
-![FFT-07 · Four lanes per transfer](timing/svg/fft-07.svg)
-
-Logical beat indices, not simultaneous I/O. Lane 0 occupies the least significant bits. Each lane packs {imag,real}: 28 bits in, 44 out. Output bins assume natural order.
+Lane `l` (`0 <= l < P`) is packed at `[2*W*l +: 2*W] = {Im, Re}`, and total `TDATA` width is rounded up to a multiple of 8 bits:
+- `P=4, W_IN=14`: `S_RAW_W = 112` (exact 14 bytes, shown above);
+- `P=1, W_IN=14`: `S_RAW_W = 28 → s_axis_tdata[31:0]` (`[31:28]` ignored on input); unscaled `WO=22` gives `M_RAW_W = 44 → m_axis_tdata[47:0]` with `[47:44] = 4'b0000`.
 
 ## FFT-08
 
-**Early and missing TLAST** · Cycle trace · [WaveJSON](timing/src/fft-08.json) · [SVG](timing/svg/fft-08.svg)
+**Early & Missing TLAST Framing Diagnostics** · Cycle-accurate · [WaveJSON](timing/src/fft-08.json) · [SVG](timing/svg/fft-08.svg)
 
-`N=128 · P=4 · W_IN=14 · TW_ARCH=0 · OUT_REORDER=1 · FRAME_BUFFER_EN=0`
+`N=128 · P=4 · W_IN=14 · TW_W=18 · OUT_REORDER=1 · SCALING_MODE=0`
 
-![FFT-08 · Early and missing TLAST](timing/svg/fft-08.svg)
+![FFT-08 · Early and Missing TLAST](timing/svg/fft-08.svg)
 
-A29 asserts TLAST early (flag C34); A31 omits it (flag C36). Neither event changes the 32-transfer frame boundary.
-
-## FFT-09
-
-**Partial next frame** · Illustration / selected events · [WaveJSON](timing/src/fft-09.json) · [SVG](timing/svg/fft-09.svg)
-
-`N=128 · P=4 · W_IN=14 · TW_ARCH=0 · OUT_REORDER=1`
-
-![FFT-09 · Partial next frame](timing/svg/fft-09.svg)
-
-Both sources stop after B0. Streaming freezes the pipeline. With two banks, complete A drains despite partial B: first output at C232, 229 clocks after C3.
-
-## Editing and rendering
-
-Open any [source](timing/src/) in WaveDrom Editor. Save strict JSON (no comments). For consistent white backgrounds and standalone SVG files, run the following from the repository root. Requires Python 3.9+, a trusted Windows WaveDrom Editor 3.5.0 executable with bundled JavaScript, and Chrome or Edge. Set `WAVEDROM_BROWSER` for a custom browser path. No npm install required.
-
-```powershell
-.\scripts\render_timing.ps1 -Editor 'C:\Tools\WaveDrom\wavedrom-editor.exe'
-```
-
-Replace the example path with your local executable. Commit both JSON and SVG. Rendering updates the drawings only; it does not run RTL simulations or update the prose.
+An early `s_axis_tlast = 1` on beat `A3` triggers a 1-cycle `err_tlast` pulse on the following edge; a missing `s_axis_tlast = 0` on beat `A31` triggers a second 1-cycle `err_tlast` pulse on the next edge. Fixed 32-beat framing and `m_axis_tlast` remain completely unaffected.

@@ -1,55 +1,17 @@
 {
   "signal": [
-    {
-      "name": "clk",
-      "wave": "p........",
-      "period": 1
-    },
-    {
-      "name": "s_axis_tvalid",
-      "wave": "1........"
-    },
-    {
-      "name": "s_axis_tready",
-      "wave": "1........"
-    },
-    {
-      "name": "s_axis_tdata",
-      "wave": "555555555",
-      "data": [
-        "A27",
-        "A28",
-        "A29",
-        "A30",
-        "A31",
-        "B0",
-        "B1",
-        "B2",
-        "B3"
-      ]
-    },
-    {
-      "name": "s_axis_tlast",
-      "wave": "0.10....."
-    },
-    {
-      "name": "frame_error",
-      "wave": "0..1010.."
-    },
-    {
-      "name": "",
-      "wave": "0........",
-      "node": "..ab....."
-    }
+    { "name": "aclk",          "wave": "p......|.......", "period": 1 },
+    { "name": "s_axis_tvalid", "wave": "1......|......." },
+    { "name": "s_axis_tready", "wave": "1.01...|......." },
+    { "name": "s_axis_tdata",  "wave": "555.555|5555555", "data": ["A0", "A1", "A2", "A3", "A4", "A5", "A29", "A30", "A31", "B0", "B1", "B2", "B3"] },
+    { "name": "s_axis_tlast",  "wave": "0...10.|......." },
+    { "name": "err_tlast",     "wave": "0....10|...10.." }
   ],
   "head": {
-    "text": "FFT-08   /   Early and missing TLAST",
-    "tick": 31
+    "text": "FFT-08   /   Early and Missing s_axis_tlast Framing Diagnostics (N=128, P=4 -> 32 Beats/Frame)"
   },
-  "config": {
-    "hscale": 2
+  "foot": {
+    "text": "Early TLAST on A3 (C7) -> err_tlast=1 at C8; Missing TLAST on A31 (C35) -> err_tlast=1 at C36; fixed 32-beat cadence preserved"
   },
-  "edge": [
-    "a~>b +1"
-  ]
+  "config": { "hscale": 2 }
 }

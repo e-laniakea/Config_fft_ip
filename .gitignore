@@ -1,4 +1,5 @@
 /build/
+/demo/
 /.Xil/
 /.gen/
 /.srcs/
@@ -7,6 +8,7 @@
 /*.wlf
 /*.jou
 /*.log
+*.str
 __pycache__/
 *.vvp
 *.pb

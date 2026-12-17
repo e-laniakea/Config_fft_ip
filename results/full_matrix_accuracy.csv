@@ -1,0 +1,146 @@
+case_id,N,P,W_IN,scaling,core,frame,sqnr_db,rms_lsb,peak_lsb
+c01_n128_p1_w14_u_r1,128,1,14,Unscaled,Ours v2 (TW=18),impulse,inf,0.000000,0.000000
+c01_n128_p1_w14_u_r1,128,1,14,Unscaled,Ours v2 (TW=18),single_tone,102.9990,0.480623,2.265131
+c01_n128_p1_w14_u_r1,128,1,14,Unscaled,Ours v2 (TW=18),multi_tone,97.8006,0.466367,2.269400
+c01_n128_p1_w14_u_r1,128,1,14,Unscaled,Ours v2 (TW=18),chirp,100.4170,0.593093,1.468721
+c01_n128_p1_w14_u_r1,128,1,14,Unscaled,Ours v2 (TW=18),noise,100.0911,0.741638,1.583955
+c01_n128_p1_w14_u_r1,128,1,14,Unscaled,Ours v2 (TW=25),impulse,inf,0.000000,0.000000
+c01_n128_p1_w14_u_r1,128,1,14,Unscaled,Ours v2 (TW=25),single_tone,112.2112,0.166416,0.654170
+c01_n128_p1_w14_u_r1,128,1,14,Unscaled,Ours v2 (TW=25),multi_tone,101.4046,0.307985,0.772217
+c01_n128_p1_w14_u_r1,128,1,14,Unscaled,Ours v2 (TW=25),chirp,104.4267,0.373801,0.723534
+c01_n128_p1_w14_u_r1,128,1,14,Unscaled,Ours v2 (TW=25),noise,105.1666,0.413442,0.739597
+c01_n128_p1_w14_u_r1,128,1,14,Unscaled,Vivado XFFT v9.1 (TW=24),impulse,inf,0.000000,0.000000
+c01_n128_p1_w14_u_r1,128,1,14,Unscaled,Vivado XFFT v9.1 (TW=24),single_tone,94.5736,1.267876,6.799898
+c01_n128_p1_w14_u_r1,128,1,14,Unscaled,Vivado XFFT v9.1 (TW=24),multi_tone,86.4641,1.720106,5.076893
+c01_n128_p1_w14_u_r1,128,1,14,Unscaled,Vivado XFFT v9.1 (TW=24),chirp,88.5561,2.323630,5.460187
+c01_n128_p1_w14_u_r1,128,1,14,Unscaled,Vivado XFFT v9.1 (TW=24),noise,90.5944,2.213227,6.806928
+c01_n128_p1_w14_u_r1,128,1,14,Unscaled,MATLAB HDL Coder,impulse,inf,0.000000,0.000000
+c01_n128_p1_w14_u_r1,128,1,14,Unscaled,MATLAB HDL Coder,single_tone,77.6230,8.924927,57.453489
+c01_n128_p1_w14_u_r1,128,1,14,Unscaled,MATLAB HDL Coder,multi_tone,77.1053,5.052390,25.088361
+c01_n128_p1_w14_u_r1,128,1,14,Unscaled,MATLAB HDL Coder,chirp,76.8347,8.958609,22.605221
+c01_n128_p1_w14_u_r1,128,1,14,Unscaled,MATLAB HDL Coder,noise,77.0231,10.558214,29.325729
+c02_n128_p1_w14_s_r1,128,1,14,Scaled 1/N,Ours v2 Scaled (TW=18),impulse,81.2776,0.007812,0.007812
+c02_n128_p1_w14_s_r1,128,1,14,Scaled 1/N,Ours v2 Scaled (TW=18),single_tone,83.1860,0.036749,0.175249
+c02_n128_p1_w14_s_r1,128,1,14,Scaled 1/N,Ours v2 Scaled (TW=18),multi_tone,75.2548,0.048844,0.262534
+c02_n128_p1_w14_s_r1,128,1,14,Scaled 1/N,Ours v2 Scaled (TW=18),chirp,60.7060,0.448193,0.700656
+c02_n128_p1_w14_s_r1,128,1,14,Scaled 1/N,Ours v2 Scaled (TW=18),noise,62.2007,0.454464,0.804529
+c02_n128_p1_w14_s_r1,128,1,14,Scaled 1/N,Vivado XFFT v9.1 Scaled (TW=24),impulse,81.2776,0.007812,0.007812
+c02_n128_p1_w14_s_r1,128,1,14,Scaled 1/N,Vivado XFFT v9.1 Scaled (TW=24),single_tone,83.1860,0.036749,0.175249
+c02_n128_p1_w14_s_r1,128,1,14,Scaled 1/N,Vivado XFFT v9.1 Scaled (TW=24),multi_tone,75.2548,0.048844,0.262534
+c02_n128_p1_w14_s_r1,128,1,14,Scaled 1/N,Vivado XFFT v9.1 Scaled (TW=24),chirp,58.0487,0.608595,1.129790
+c02_n128_p1_w14_s_r1,128,1,14,Scaled 1/N,Vivado XFFT v9.1 Scaled (TW=24),noise,59.8667,0.594567,1.097542
+c02_n128_p1_w14_s_r1,128,1,14,Scaled 1/N,MATLAB HDL Coder Scaled,impulse,81.2776,0.007812,0.007812
+c02_n128_p1_w14_s_r1,128,1,14,Scaled 1/N,MATLAB HDL Coder Scaled,single_tone,55.4124,0.899339,2.895549
+c02_n128_p1_w14_s_r1,128,1,14,Scaled 1/N,MATLAB HDL Coder Scaled,multi_tone,50.7633,0.819196,2.804167
+c02_n128_p1_w14_s_r1,128,1,14,Scaled 1/N,MATLAB HDL Coder Scaled,chirp,49.3605,1.654784,4.173280
+c02_n128_p1_w14_s_r1,128,1,14,Scaled 1/N,MATLAB HDL Coder Scaled,noise,50.3656,1.775240,5.268198
+c03_n128_p1_w14_u_r0,128,1,14,Unscaled,Ours v2 BitRev (TW=18),impulse,inf,0.000000,0.000000
+c03_n128_p1_w14_u_r0,128,1,14,Unscaled,Ours v2 BitRev (TW=18),single_tone,102.9990,0.480623,2.265131
+c03_n128_p1_w14_u_r0,128,1,14,Unscaled,Ours v2 BitRev (TW=18),multi_tone,97.8006,0.466367,2.269400
+c03_n128_p1_w14_u_r0,128,1,14,Unscaled,Ours v2 BitRev (TW=18),chirp,100.4170,0.593093,1.468721
+c03_n128_p1_w14_u_r0,128,1,14,Unscaled,Ours v2 BitRev (TW=18),noise,100.0911,0.741638,1.583955
+c03_n128_p1_w14_u_r0,128,1,14,Unscaled,Vivado XFFT v9.1 BitRev (TW=24),impulse,inf,0.000000,0.000000
+c03_n128_p1_w14_u_r0,128,1,14,Unscaled,Vivado XFFT v9.1 BitRev (TW=24),single_tone,94.5736,1.267876,6.799898
+c03_n128_p1_w14_u_r0,128,1,14,Unscaled,Vivado XFFT v9.1 BitRev (TW=24),multi_tone,86.4641,1.720106,5.076893
+c03_n128_p1_w14_u_r0,128,1,14,Unscaled,Vivado XFFT v9.1 BitRev (TW=24),chirp,88.5561,2.323630,5.460187
+c03_n128_p1_w14_u_r0,128,1,14,Unscaled,Vivado XFFT v9.1 BitRev (TW=24),noise,90.5944,2.213227,6.806928
+c03_n128_p1_w14_u_r0,128,1,14,Unscaled,MATLAB HDL Coder BitRev,impulse,inf,0.000000,0.000000
+c03_n128_p1_w14_u_r0,128,1,14,Unscaled,MATLAB HDL Coder BitRev,single_tone,77.6230,8.924927,57.453489
+c03_n128_p1_w14_u_r0,128,1,14,Unscaled,MATLAB HDL Coder BitRev,multi_tone,77.1053,5.052390,25.088361
+c03_n128_p1_w14_u_r0,128,1,14,Unscaled,MATLAB HDL Coder BitRev,chirp,76.8347,8.958609,22.605221
+c03_n128_p1_w14_u_r0,128,1,14,Unscaled,MATLAB HDL Coder BitRev,noise,77.0231,10.558214,29.325729
+c04_n1024_p1_w16_u_r1,1024,1,16,Unscaled,Ours v2 (TW=25),impulse,inf,0.000000,0.000000
+c04_n1024_p1_w16_u_r1,1024,1,16,Unscaled,Ours v2 (TW=25),single_tone,128.6227,0.284584,1.803826
+c04_n1024_p1_w16_u_r1,1024,1,16,Unscaled,Ours v2 (TW=25),multi_tone,119.6274,0.427486,1.460095
+c04_n1024_p1_w16_u_r1,1024,1,16,Unscaled,Ours v2 (TW=25),chirp,121.6491,0.582258,1.539417
+c04_n1024_p1_w16_u_r1,1024,1,16,Unscaled,Ours v2 (TW=25),noise,123.4312,0.574963,1.393890
+c04_n1024_p1_w16_u_r1,1024,1,16,Unscaled,Vivado XFFT v9.1 (TW=24),impulse,inf,0.000000,0.000000
+c04_n1024_p1_w16_u_r1,1024,1,16,Unscaled,Vivado XFFT v9.1 (TW=24),single_tone,106.4232,3.665929,19.474734
+c04_n1024_p1_w16_u_r1,1024,1,16,Unscaled,Vivado XFFT v9.1 (TW=24),multi_tone,98.0410,5.131472,19.062564
+c04_n1024_p1_w16_u_r1,1024,1,16,Unscaled,Vivado XFFT v9.1 (TW=24),chirp,100.8469,6.385955,19.956892
+c04_n1024_p1_w16_u_r1,1024,1,16,Unscaled,Vivado XFFT v9.1 (TW=24),noise,102.5250,6.381924,19.769090
+c04_n1024_p1_w16_u_r1,1024,1,16,Unscaled,MATLAB HDL Coder,impulse,inf,0.000000,0.000000
+c04_n1024_p1_w16_u_r1,1024,1,16,Unscaled,MATLAB HDL Coder,single_tone,89.8800,24.623110,232.943915
+c04_n1024_p1_w16_u_r1,1024,1,16,Unscaled,MATLAB HDL Coder,multi_tone,88.5748,15.259811,105.828184
+c04_n1024_p1_w16_u_r1,1024,1,16,Unscaled,MATLAB HDL Coder,chirp,88.3511,26.916411,76.236857
+c04_n1024_p1_w16_u_r1,1024,1,16,Unscaled,MATLAB HDL Coder,noise,88.5339,31.952459,92.661258
+c05_n2048_p1_w14_s_r1,2048,1,14,Scaled 1/N,Ours v2 Scaled (TW=18),impulse,81.2776,0.000488,0.000488
+c05_n2048_p1_w14_s_r1,2048,1,14,Scaled 1/N,Ours v2 Scaled (TW=18),single_tone,83.4148,0.008948,0.050951
+c05_n2048_p1_w14_s_r1,2048,1,14,Scaled 1/N,Ours v2 Scaled (TW=18),multi_tone,75.2682,0.012192,0.272560
+c05_n2048_p1_w14_s_r1,2048,1,14,Scaled 1/N,Ours v2 Scaled (TW=18),chirp,50.8285,0.349360,0.781564
+c05_n2048_p1_w14_s_r1,2048,1,14,Scaled 1/N,Ours v2 Scaled (TW=18),noise,50.9307,0.414678,0.766745
+c05_n2048_p1_w14_s_r1,2048,1,14,Scaled 1/N,Vivado XFFT v9.1 Scaled (TW=24),impulse,81.2776,0.000488,0.000488
+c05_n2048_p1_w14_s_r1,2048,1,14,Scaled 1/N,Vivado XFFT v9.1 Scaled (TW=24),single_tone,83.4148,0.008948,0.050951
+c05_n2048_p1_w14_s_r1,2048,1,14,Scaled 1/N,Vivado XFFT v9.1 Scaled (TW=24),multi_tone,75.2682,0.012192,0.272560
+c05_n2048_p1_w14_s_r1,2048,1,14,Scaled 1/N,Vivado XFFT v9.1 Scaled (TW=24),chirp,48.2407,0.470607,1.247032
+c05_n2048_p1_w14_s_r1,2048,1,14,Scaled 1/N,Vivado XFFT v9.1 Scaled (TW=24),noise,47.5273,0.613595,1.364668
+c05_n2048_p1_w14_s_r1,2048,1,14,Scaled 1/N,MATLAB HDL Coder Scaled,impulse,81.2776,0.000488,0.000488
+c05_n2048_p1_w14_s_r1,2048,1,14,Scaled 1/N,MATLAB HDL Coder Scaled,single_tone,42.9094,0.948454,4.000000
+c05_n2048_p1_w14_s_r1,2048,1,14,Scaled 1/N,MATLAB HDL Coder Scaled,multi_tone,36.8040,1.021612,4.452250
+c05_n2048_p1_w14_s_r1,2048,1,14,Scaled 1/N,MATLAB HDL Coder Scaled,chirp,36.9841,1.719844,7.438757
+c05_n2048_p1_w14_s_r1,2048,1,14,Scaled 1/N,MATLAB HDL Coder Scaled,noise,38.0568,1.825602,7.588297
+c06_n256_p2_w14_u,256,2,14,Unscaled,Ours v2 Natural (TW=18),impulse,inf,0.000000,0.000000
+c06_n256_p2_w14_u,256,2,14,Unscaled,Ours v2 Natural (TW=18),single_tone,99.6034,1.004850,7.137562
+c06_n256_p2_w14_u,256,2,14,Unscaled,Ours v2 Natural (TW=18),multi_tone,98.2845,0.623806,2.991396
+c06_n256_p2_w14_u,256,2,14,Unscaled,Ours v2 Natural (TW=18),chirp,99.9399,0.886111,2.351964
+c06_n256_p2_w14_u,256,2,14,Unscaled,Ours v2 Natural (TW=18),noise,100.3865,1.026647,2.796008
+c06_n256_p2_w14_u,256,2,14,Unscaled,Ours v2 Native (TW=18),impulse,inf,0.000000,0.000000
+c06_n256_p2_w14_u,256,2,14,Unscaled,Ours v2 Native (TW=18),single_tone,99.6034,1.004850,7.137562
+c06_n256_p2_w14_u,256,2,14,Unscaled,Ours v2 Native (TW=18),multi_tone,98.2845,0.623806,2.991396
+c06_n256_p2_w14_u,256,2,14,Unscaled,Ours v2 Native (TW=18),chirp,99.9399,0.886111,2.351964
+c06_n256_p2_w14_u,256,2,14,Unscaled,Ours v2 Native (TW=18),noise,100.3865,1.026647,2.796008
+c06_n256_p2_w14_u,256,2,14,Unscaled,MATLAB HDL Coder (P=2 BitRev),impulse,inf,0.000000,0.000000
+c06_n256_p2_w14_u,256,2,14,Unscaled,MATLAB HDL Coder (P=2 BitRev),single_tone,76.1008,15.039292,135.862438
+c06_n256_p2_w14_u,256,2,14,Unscaled,MATLAB HDL Coder (P=2 BitRev),multi_tone,76.1550,7.971218,47.309516
+c06_n256_p2_w14_u,256,2,14,Unscaled,MATLAB HDL Coder (P=2 BitRev),chirp,76.0576,13.855007,32.066113
+c06_n256_p2_w14_u,256,2,14,Unscaled,MATLAB HDL Coder (P=2 BitRev),noise,76.3032,16.428050,39.819882
+c07_n512_p4_w16_s,512,4,16,Scaled 1/N,Ours v2 Scaled Natural (TW=18),impulse,93.3192,0.001953,0.001953
+c07_n512_p4_w16_s,512,4,16,Scaled 1/N,Ours v2 Scaled Natural (TW=18),single_tone,95.2253,0.018378,0.099633
+c07_n512_p4_w16_s,512,4,16,Scaled 1/N,Ours v2 Scaled Natural (TW=18),multi_tone,82.9667,0.040195,0.570633
+c07_n512_p4_w16_s,512,4,16,Scaled 1/N,Ours v2 Scaled Natural (TW=18),chirp,67.9629,0.388725,0.755367
+c07_n512_p4_w16_s,512,4,16,Scaled 1/N,Ours v2 Scaled Natural (TW=18),noise,69.1192,0.410816,0.686767
+c07_n512_p4_w16_s,512,4,16,Scaled 1/N,Ours v2 Scaled Native (TW=18),impulse,93.3192,0.001953,0.001953
+c07_n512_p4_w16_s,512,4,16,Scaled 1/N,Ours v2 Scaled Native (TW=18),single_tone,95.2253,0.018378,0.099633
+c07_n512_p4_w16_s,512,4,16,Scaled 1/N,Ours v2 Scaled Native (TW=18),multi_tone,82.9667,0.040195,0.570633
+c07_n512_p4_w16_s,512,4,16,Scaled 1/N,Ours v2 Scaled Native (TW=18),chirp,67.9629,0.388725,0.755367
+c07_n512_p4_w16_s,512,4,16,Scaled 1/N,Ours v2 Scaled Native (TW=18),noise,69.1192,0.410816,0.686767
+c07_n512_p4_w16_s,512,4,16,Scaled 1/N,MATLAB HDL Coder Scaled (P=4 BitRev),impulse,93.3192,0.001953,0.001953
+c07_n512_p4_w16_s,512,4,16,Scaled 1/N,MATLAB HDL Coder Scaled (P=4 BitRev),single_tone,60.5758,0.992584,2.876803
+c07_n512_p4_w16_s,512,4,16,Scaled 1/N,MATLAB HDL Coder Scaled (P=4 BitRev),multi_tone,55.4951,0.950057,2.848623
+c07_n512_p4_w16_s,512,4,16,Scaled 1/N,MATLAB HDL Coder Scaled (P=4 BitRev),chirp,55.2684,1.676361,5.664312
+c07_n512_p4_w16_s,512,4,16,Scaled 1/N,MATLAB HDL Coder Scaled (P=4 BitRev),noise,56.3084,1.795518,5.455399
+c08_n2048_p8_w14,2048,8,14,Unscaled,Ours v2 Unscaled Natural (TW=18),impulse,inf,0.000000,0.000000
+c08_n2048_p8_w14,2048,8,14,Unscaled,Ours v2 Unscaled Natural (TW=18),single_tone,101.4401,2.300461,22.750472
+c08_n2048_p8_w14,2048,8,14,Unscaled,Ours v2 Unscaled Natural (TW=18),multi_tone,100.0869,1.433745,19.237378
+c08_n2048_p8_w14,2048,8,14,Unscaled,Ours v2 Unscaled Natural (TW=18),chirp,99.6173,2.601115,7.356608
+c08_n2048_p8_w14,2048,8,14,Unscaled,Ours v2 Unscaled Natural (TW=18),noise,99.9598,3.003204,9.747833
+c08_n2048_p8_w14,2048,8,14,Unscaled,Ours v2 Unscaled Natural (TW=25),impulse,inf,0.000000,0.000000
+c08_n2048_p8_w14,2048,8,14,Unscaled,Ours v2 Unscaled Natural (TW=25),single_tone,114.6537,0.502494,2.247698
+c08_n2048_p8_w14,2048,8,14,Unscaled,Ours v2 Unscaled Natural (TW=25),multi_tone,107.8812,0.584460,2.305082
+c08_n2048_p8_w14,2048,8,14,Unscaled,Ours v2 Unscaled Natural (TW=25),chirp,111.1753,0.687484,1.879235
+c08_n2048_p8_w14,2048,8,14,Unscaled,Ours v2 Unscaled Natural (TW=25),noise,112.4451,0.713378,2.459835
+c08_n2048_p8_w14,2048,8,14,Unscaled,Ours v2 Unscaled Native (TW=18),impulse,inf,0.000000,0.000000
+c08_n2048_p8_w14,2048,8,14,Unscaled,Ours v2 Unscaled Native (TW=18),single_tone,101.4401,2.300461,22.750472
+c08_n2048_p8_w14,2048,8,14,Unscaled,Ours v2 Unscaled Native (TW=18),multi_tone,100.0869,1.433745,19.237378
+c08_n2048_p8_w14,2048,8,14,Unscaled,Ours v2 Unscaled Native (TW=18),chirp,99.6173,2.601115,7.356608
+c08_n2048_p8_w14,2048,8,14,Unscaled,Ours v2 Unscaled Native (TW=18),noise,99.9598,3.003204,9.747833
+c08_n2048_p8_w14,2048,8,14,Scaled 1/N,Ours v2 Scaled Natural (TW=18),impulse,81.2776,0.000488,0.000488
+c08_n2048_p8_w14,2048,8,14,Scaled 1/N,Ours v2 Scaled Natural (TW=18),single_tone,83.4148,0.008948,0.050951
+c08_n2048_p8_w14,2048,8,14,Scaled 1/N,Ours v2 Scaled Natural (TW=18),multi_tone,75.2682,0.012192,0.272560
+c08_n2048_p8_w14,2048,8,14,Scaled 1/N,Ours v2 Scaled Natural (TW=18),chirp,50.9603,0.344097,0.741603
+c08_n2048_p8_w14,2048,8,14,Scaled 1/N,Ours v2 Scaled Natural (TW=18),noise,50.9851,0.412089,0.757807
+c08_n2048_p8_w14,2048,8,14,Scaled 1/N,Ours v2 Scaled Native (TW=18),impulse,81.2776,0.000488,0.000488
+c08_n2048_p8_w14,2048,8,14,Scaled 1/N,Ours v2 Scaled Native (TW=18),single_tone,83.4148,0.008948,0.050951
+c08_n2048_p8_w14,2048,8,14,Scaled 1/N,Ours v2 Scaled Native (TW=18),multi_tone,75.2682,0.012192,0.272560
+c08_n2048_p8_w14,2048,8,14,Scaled 1/N,Ours v2 Scaled Native (TW=18),chirp,50.9603,0.344097,0.741603
+c08_n2048_p8_w14,2048,8,14,Scaled 1/N,Ours v2 Scaled Native (TW=18),noise,50.9851,0.412089,0.757807
+c08_n2048_p8_w14,2048,8,14,Unscaled,MATLAB HDL Coder Unscaled (P=8 BitRev),impulse,inf,0.000000,0.000000
+c08_n2048_p8_w14,2048,8,14,Unscaled,MATLAB HDL Coder Unscaled (P=8 BitRev),single_tone,76.6264,40.040259,433.845281
+c08_n2048_p8_w14,2048,8,14,Unscaled,MATLAB HDL Coder Unscaled (P=8 BitRev),multi_tone,75.6420,23.917421,299.947397
+c08_n2048_p8_w14,2048,8,14,Unscaled,MATLAB HDL Coder Unscaled (P=8 BitRev),chirp,74.6022,46.335646,134.010206
+c08_n2048_p8_w14,2048,8,14,Unscaled,MATLAB HDL Coder Unscaled (P=8 BitRev),noise,74.8839,53.874364,152.534142
+c08_n2048_p8_w14,2048,8,14,Scaled 1/N,MATLAB HDL Coder Scaled (P=8 BitRev),impulse,81.2776,0.000488,0.000488
+c08_n2048_p8_w14,2048,8,14,Scaled 1/N,MATLAB HDL Coder Scaled (P=8 BitRev),single_tone,42.9094,0.948454,4.000000
+c08_n2048_p8_w14,2048,8,14,Scaled 1/N,MATLAB HDL Coder Scaled (P=8 BitRev),multi_tone,36.8040,1.021612,4.452250
+c08_n2048_p8_w14,2048,8,14,Scaled 1/N,MATLAB HDL Coder Scaled (P=8 BitRev),chirp,36.9841,1.719844,7.438757
+c08_n2048_p8_w14,2048,8,14,Scaled 1/N,MATLAB HDL Coder Scaled (P=8 BitRev),noise,38.0568,1.825602,7.588297

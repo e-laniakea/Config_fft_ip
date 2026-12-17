@@ -1,0 +1,18 @@
+Config_fft_ip v2 Open-Source Icarus Verilog Regression Summary
+==============================================================
+PASS | 01_n128_p1_w14_tw18_u_r1_clean  | N= 128 P=1 W=14 TW=18 Usc Nat Clean  +Fault | Lat= 296 | NoiseSQNR=100.89 dB | WorstSQNR= 97.61 dB | MaxRMS=0.683 LSB
+PASS | 02_n128_p1_w14_tw18_u_r1_stress | N= 128 P=1 W=14 TW=18 Usc Nat Stress +Fault | Lat= 349 | NoiseSQNR=100.89 dB | WorstSQNR= 97.61 dB | MaxRMS=0.683 LSB
+PASS | 03_n128_p1_w14_tw25_u_r1        | N= 128 P=1 W=14 TW=25 Usc Nat Clean         | Lat= 296 | NoiseSQNR=104.52 dB | WorstSQNR=100.08 dB | MaxRMS=0.442 LSB
+PASS | 04_n128_p1_w14_tw18_s_r1_stress | N= 128 P=1 W=14 TW=18 Scl Nat Stress        | Lat= 349 | NoiseSQNR= 62.97 dB | WorstSQNR= 60.69 dB | MaxRMS=0.435 LSB
+PASS | 05_n128_p1_w8_tw18_u_r0_stress  | N= 128 P=1 W= 8 TW=18 Usc Raw Stress        | Lat= 203 | NoiseSQNR= 68.55 dB | WorstSQNR= 64.96 dB | MaxRMS=0.434 LSB
+PASS | 06_n256_p2_w14_tw18_u_r1_stress | N= 256 P=2 W=14 TW=18 Usc Nat Stress +Fault | Lat= 647 | NoiseSQNR=100.45 dB | WorstSQNR= 98.42 dB | MaxRMS=1.019 LSB
+PASS | 07_n256_p2_w14_tw18_u_r0        | N= 256 P=2 W=14 TW=18 Usc Raw Clean         | Lat= 462 | NoiseSQNR=100.45 dB | WorstSQNR= 98.42 dB | MaxRMS=1.019 LSB
+PASS | 08_n512_p4_w16_tw18_s_r1_stress | N= 512 P=4 W=16 TW=18 Scl Nat Stress +Fault | Lat= 544 | NoiseSQNR= 69.04 dB | WorstSQNR= 67.67 dB | MaxRMS=0.418 LSB
+PASS | 09_n512_p4_w16_tw18_s_r0        | N= 512 P=4 W=16 TW=18 Scl Raw Clean         | Lat= 369 | NoiseSQNR= 69.04 dB | WorstSQNR= 67.67 dB | MaxRMS=0.418 LSB
+PASS | 10_n1024_p1_w16_tw25_u_r1       | N=1024 P=1 W=16 TW=25 Usc Nat Clean         | Lat=2108 | NoiseSQNR=123.37 dB | WorstSQNR=118.64 dB | MaxRMS=0.581 LSB
+PASS | 11_n2048_p8_w14_tw18_u_r1       | N=2048 P=8 W=14 TW=18 Usc Nat Clean         | Lat= 876 | NoiseSQNR= 99.79 dB | WorstSQNR= 98.68 dB | MaxRMS=3.109 LSB
+PASS | 12_n2048_p8_w14_tw18_s_r1_stress | N=2048 P=8 W=14 TW=18 Scl Nat Stress +Fault | Lat= 977 | NoiseSQNR= 51.10 dB | WorstSQNR= 50.90 dB | MaxRMS=0.413 LSB
+PASS | 13_n2048_p8_w14_tw18_s_r0       | N=2048 P=8 W=14 TW=18 Scl Raw Clean         | Lat= 617 | NoiseSQNR= 51.10 dB | WorstSQNR= 50.90 dB | MaxRMS=0.413 LSB
+PASS | 14_n2048_p8_w24_tw25_u_r1       | N=2048 P=8 W=24 TW=25 Usc Nat Clean         | Lat= 876 | NoiseSQNR=142.01 dB | WorstSQNR=141.30 dB | MaxRMS=24.669 LSB
+
+SUMMARY: 14/14 configurations PASSED (84 FFT/IFFT frames checked, 0 protocol/pad/TLAST errors).

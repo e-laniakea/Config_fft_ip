@@ -1,0 +1,20 @@
+﻿Config_fft_ip v2-clean UVM 1.2 Matrix Summary
+=============================================
+PASS | 01_fft_full_regression_test_N128_P1_W14_TW18_S0_R1 | Checked 28 frames (sqnr_gated=16) | Bit-exact mismatches=0 | Worst finite SQNR=81.47 dB | Worst peak=3.294 LSB | Functional coverage = 100.0%
+PASS | 02_fft_backpressure_stress_test_N128_P1_W14_TW18_S0_R1 | Checked 14 frames (sqnr_gated=8) | Bit-exact mismatches=0 | Worst finite SQNR=81.47 dB | Worst peak=3.294 LSB | Functional coverage = 87.5%
+PASS | 03_fft_fault_recovery_test_N128_P1_W14_TW18_S0_R1 | Checked 3 frames (sqnr_gated=3) | Bit-exact mismatches=0 | Worst finite SQNR=100.07 dB | Worst peak=3.294 LSB | Functional coverage = 49.4%
+PASS | 04_fft_full_regression_test_N128_P1_W14_TW25_S0_R1 | Checked 28 frames (sqnr_gated=16) | Bit-exact mismatches=0 | Worst finite SQNR=81.84 dB | Worst peak=0.867 LSB | Functional coverage = 100.0%
+PASS | 05_fft_full_regression_test_N128_P1_W14_TW18_S1_R1 | Checked 28 frames (sqnr_gated=20) | Bit-exact mismatches=0 | Worst finite SQNR=39.49 dB | Worst peak=0.743 LSB | Functional coverage = 100.0%
+PASS | 06_fft_full_regression_test_N128_P1_W8_TW18_S0_R0 | Checked 28 frames (sqnr_gated=16) | Bit-exact mismatches=0 | Worst finite SQNR=45.43 dB | Worst peak=0.876 LSB | Functional coverage = 100.0%
+PASS | 07_fft_full_regression_test_N256_P1_W16_TW18_S0_R1 | Checked 28 frames (sqnr_gated=16) | Bit-exact mismatches=0 | Worst finite SQNR=93.14 dB | Worst peak=30.944 LSB | Functional coverage = 100.0%
+PASS | 08_fft_full_regression_test_N1024_P1_W12_TW18_S1_R1 | Checked 28 frames (sqnr_gated=20) | Bit-exact mismatches=0 | Worst finite SQNR=10.90 dB | Worst peak=0.769 LSB | Functional coverage = 100.0%
+PASS | 09_fft_smoke_test_N2048_P1_W16_TW25_S0_R1 | Checked 4 frames (sqnr_gated=3) | Bit-exact mismatches=0 | Worst finite SQNR=93.71 dB | Worst peak=2.135 LSB | Functional coverage = 59.2%
+PASS | 10_fft_full_regression_test_N128_P2_W14_TW18_S0_R1 | Checked 28 frames (sqnr_gated=16) | Bit-exact mismatches=0 | Worst finite SQNR=81.47 dB | Worst peak=3.149 LSB | Functional coverage = 100.0%
+PASS | 11_fft_backpressure_stress_test_N128_P4_W16_TW18_S1_R1 | Checked 14 frames (sqnr_gated=10) | Bit-exact mismatches=0 | Worst finite SQNR=52.28 dB | Worst peak=0.689 LSB | Functional coverage = 87.5%
+PASS | 12_fft_fault_recovery_test_N128_P4_W16_TW18_S1_R1 | Checked 3 frames (sqnr_gated=3) | Bit-exact mismatches=0 | Worst finite SQNR=75.05 dB | Worst peak=0.693 LSB | Functional coverage = 49.4%
+PASS | 13_fft_full_regression_test_N256_P4_W14_TW18_S0_R0 | Checked 28 frames (sqnr_gated=16) | Bit-exact mismatches=0 | Worst finite SQNR=82.14 dB | Worst peak=7.725 LSB | Functional coverage = 100.0%
+PASS | 14_fft_full_regression_test_N512_P8_W12_TW18_S1_R1 | Checked 28 frames (sqnr_gated=20) | Bit-exact mismatches=0 | Worst finite SQNR=15.33 dB | Worst peak=0.732 LSB | Functional coverage = 100.0%
+PASS | 15_fft_full_regression_test_N2048_P8_W14_TW18_S0_R1 | Checked 28 frames (sqnr_gated=16) | Bit-exact mismatches=0 | Worst finite SQNR=81.46 dB | Worst peak=47.800 LSB | Functional coverage = 100.0%
+PASS | 16_fft_backpressure_stress_test_N2048_P8_W14_TW18_S0_R1 | Checked 14 frames (sqnr_gated=8) | Bit-exact mismatches=0 | Worst finite SQNR=81.46 dB | Worst peak=47.800 LSB | Functional coverage = 87.5%
+PASS | 17_fft_full_regression_test_N2048_P8_W14_TW18_S1_R1 | Checked 28 frames (sqnr_gated=20) | Bit-exact mismatches=0 | Worst finite SQNR=15.35 dB | Worst peak=0.756 LSB | Functional coverage = 100.0%
+PASS | 18_fft_smoke_test_N2048_P8_W24_TW25_S0_R1 | Checked 4 frames (sqnr_gated=3) | Bit-exact mismatches=0 | Worst finite SQNR=138.83 dB | Worst peak=358.813 LSB | Functional coverage = 59.2%

@@ -1,0 +1,3 @@
+core,part,N,P,target_clk_ns,target_mhz,luts,ffs,bram_tiles,dsps,routed_wns_ns,routed_whs_ns,routed_fmax_mhz,meth_critical,meth_warnings
+v2 P=1 N=128 Unscaled (TW=18),xc7a35tcpg236-1,128,1,5.0,200.0,2452,2390,1.0,6,0.131,0.028,205.4,0,0
+v2 P=8 N=2048 Scaled 1/N (TW=18),xc7a200tsbg484-1,2048,8,6.667,150.0,16028,15186,19.5,60,0.116,0.028,152.6,0,0

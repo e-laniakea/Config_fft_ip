@@ -1,0 +1,52 @@
+name: RTL CI (Icarus Verilog)
+
+on:
+  push:
+    branches: [main, v2-clean]
+  pull_request:
+    branches: [main, v2-clean]
+
+jobs:
+  oss-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Icarus Verilog
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y iverilog
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install NumPy
+        run: pip install numpy
+
+      - name: Verify twiddle ROM matches generator (0-ULP check)
+        run: python3 scripts/gen_twiddle_rom.py --check
+
+      - name: Run 14-configuration Icarus Verilog regression (84 FFT/IFFT frames)
+        run: python3 scripts/run_oss_sim.py
+
+      - name: Validate WaveDrom timing JSON and SVG assets
+        run: |
+          python3 - <<'EOF'
+          import json, xml.etree.ElementTree as ET
+          from pathlib import Path
+          src = sorted(Path("docs/timing/src").glob("*.json"))
+          assert len(src) == 8, f"Expected 8 WaveJSON files, got {len(src)}"
+          for p in src:
+              obj = json.loads(p.read_text(encoding="utf-8"))
+              if "signal" in obj:
+                  lens = {len(s["wave"]) for s in obj["signal"] if "wave" in s}
+                  assert len(lens) == 1, f"{p.name}: mismatched wave lengths {lens}"
+              svg = Path("docs/timing/svg") / p.with_suffix(".svg").name
+              assert svg.is_file(), f"Missing rendered SVG {svg}"
+              tree = ET.fromstring(svg.read_text(encoding="utf-8"))
+              assert tree.tag.endswith("svg"), f"Invalid SVG root in {svg}"
+          print(f"Validated {len(src)} WaveJSON/SVG timing diagram pairs.")
+          EOF

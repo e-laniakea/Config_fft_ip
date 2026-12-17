@@ -1,44 +1,18 @@
 {
   "signal": [
-    {
-      "name": "clk",
-      "wave": "p........",
-      "period": 1
-    },
-    {
-      "name": "s_axis_tvalid",
-      "wave": "1.0..1..."
-    },
-    {
-      "name": "s_axis_tready",
-      "wave": "1........"
-    },
-    {
-      "name": "s_axis_tdata",
-      "wave": "55x..5555",
-      "data": [
-        "A1",
-        "A2",
-        "A3",
-        "A4",
-        "A5",
-        "A6"
-      ]
-    },
-    {
-      "name": "core_ce",
-      "wave": "1..0..1.."
-    },
-    {
-      "name": "frame_error",
-      "wave": "0........"
-    }
+    { "name": "aclk",          "wave": "p..........", "period": 1 },
+    { "name": "s_axis_tvalid", "wave": "1..0..1...." },
+    { "name": "s_axis_tready", "wave": "1.01......." },
+    { "name": "s_axis_tdata",  "wave": "555x..55555", "data": ["A0", "A1", "A2", "A2", "A3", "A4", "A5", "A6"] },
+    { "name": "b0_v (skid)",   "wave": "01..0..1..." },
+    { "name": "core_ce_q",     "wave": "1...0..1..." }
   ],
   "head": {
-    "text": "FFT-04   /   Input bubbles",
-    "tick": 5
+    "text": "FFT-04   /   Mid-Frame Input Bubbles and Registered Skid Buffer Drain (P=4 SSR)",
+    "tick": 3
   },
-  "config": {
-    "hscale": 2
-  }
+  "foot": {
+    "text": "C6 bubble starts while b0 drains A1; C7-C9 core_ce_q pauses cleanly; C9 accepts A2 -> C10 resumes"
+  },
+  "config": { "hscale": 2 }
 }
