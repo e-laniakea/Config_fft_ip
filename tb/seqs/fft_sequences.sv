@@ -57,11 +57,11 @@ class fft_regression_seq extends uvm_sequence #(fft_frame_item);
     endtask
 endclass
 
-class fft_fault_seq extends uvm_sequence #(fft_frame_item);
-    `uvm_object_utils(fft_fault_seq)
+class fft_tlast_fault_seq extends uvm_sequence #(fft_frame_item);
+    `uvm_object_utils(fft_tlast_fault_seq)
     fft_cfg cfg;
 
-    function new(string name = "fft_fault_seq");
+    function new(string name = "fft_tlast_fault_seq");
         super.new(name);
     endfunction
 
@@ -104,8 +104,28 @@ class fft_fault_seq extends uvm_sequence #(fft_frame_item);
             it.fill_stimulus(STIM_CHIRP, 7, 44);
             start_item(it); finish_item(it);
         end
+    endtask
+endclass
 
-        // 5. Mid-frame synchronous reset pulse while previous frames are in flight
+class fft_rst_recovery_seq extends uvm_sequence #(fft_frame_item);
+    `uvm_object_utils(fft_rst_recovery_seq)
+    fft_cfg cfg;
+
+    function new(string name = "fft_rst_recovery_seq");
+        super.new(name);
+    endfunction
+
+    task body();
+        // 1. Live frame pushed into the pipeline so mid-frame reset flushes in-flight state
+        begin
+            fft_frame_item it = fft_frame_item::type_id::create("in_flight_pre_rst");
+            it.alloc(cfg.N, cfg.W_IN);
+            it.is_ifft = 1'b0;
+            it.fill_stimulus(STIM_SINGLETONE, 17, 50);
+            start_item(it); finish_item(it);
+        end
+
+        // 2. Mid-frame synchronous reset pulse while previous frame is in flight
         begin
             fft_frame_item it = fft_frame_item::type_id::create("mid_rst");
             it.alloc(cfg.N, cfg.W_IN);
@@ -116,7 +136,7 @@ class fft_fault_seq extends uvm_sequence #(fft_frame_item);
             start_item(it); finish_item(it);
         end
 
-        // 6. Clean back-to-back FFT + IFFT immediately after reset
+        // 3. Clean back-to-back FFT + IFFT immediately after reset
         for (int k = 0; k < 2; k++) begin
             fft_frame_item it = fft_frame_item::type_id::create($sformatf("post_rst_%0d", k));
             it.alloc(cfg.N, cfg.W_IN);

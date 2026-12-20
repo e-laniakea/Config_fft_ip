@@ -110,6 +110,6 @@ fft_axis_top (AMBA 8-bit 字节对齐 AXI4-Stream + 2 级 Skid + 16 深度 FWFT 
 | 验证层级 | 工具链 | 覆盖内容 | 结果记录 |
 |---|---|---|---|
 | **零许可开源回归** | Icarus Verilog (`-g2005 -Wall`) + NumPy | 14 组正交配置（84 帧 FFT/IFFT）、`P=1,2,4,8`、`W_IN=8..24`、反压/气泡/间隔压力、字节补零断言、`TLAST` 故障注入、帧中复位恢复 | [`results/oss_sim_summary.txt`](../results/oss_sim_summary.txt)（14/14 PASS） |
-| **UVM 1.2 全量矩阵** | ModelSim SE-64 10.5 | 18 组配置（372 帧）、双向 SVA、定点 0-LSB 逐比特参考 + 双精度 SQNR/RMS 硬门限、5 维 + 3 交叉功能覆盖率 | [`results/v2_uvm_summary.txt`](../results/v2_uvm_summary.txt)（18/18 PASS，100% 覆盖） |
+| **UVM 1.2 全量矩阵** | ModelSim SE-64 10.5 | 18 组配置（370 帧）、双向 SVA、定点 0-LSB 逐比特参考 + 双精度 SQNR/RMS 硬门限、两阶段 TLAST/复位故障恢复、5 维 + 3 交叉功能覆盖率 | [`results/v2_uvm_summary.txt`](../results/v2_uvm_summary.txt)（18/18 PASS，100% 覆盖） |
 | **三方全矩阵对比** | Vivado 2022.2 + MATLAB R2025a + ModelSim | 8 组正交工况（29 变体）同向量 5 帧精度 + 100 MHz OOC 综合资源/延迟对比 | [`results/full_matrix_benchmark.csv`](../results/full_matrix_benchmark.csv) |
 | **全布局布线签核** | Vivado 2022.2 Routed P&R | `xc7a35t` 200 MHz (`P=1 N=128`) 与 `xc7a200t` 150 MHz (`P=8 N=2048`)，WNS/WHS 全正且 Methodology 0/0 告警 | [`results/v2_routed_pr_summary.csv`](../results/v2_routed_pr_summary.csv) |

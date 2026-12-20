@@ -99,16 +99,34 @@ class fft_fault_recovery_test extends fft_base_test;
     function new(string name, uvm_component parent); super.new(name, parent); endfunction
 
     task run_phase(uvm_phase phase);
-        fft_fault_seq seq = fft_fault_seq::type_id::create("seq");
-        seq.cfg = cfg;
-        cfg.bp_mode = BP_RANDOM;
+        fft_tlast_fault_seq  tlast_seq = fft_tlast_fault_seq::type_id::create("tlast_seq");
+        fft_rst_recovery_seq rst_seq   = fft_rst_recovery_seq::type_id::create("rst_seq");
+        tlast_seq.cfg = cfg;
+        rst_seq.cfg   = cfg;
+        cfg.bp_mode   = BP_RANDOM;
         phase.raise_objection(this);
-        seq.start(env.mst_agt.sqr);
+
+        // Phase 1: Drain and bit-exact/SQNR check all 4 TLAST-fault-phase frames
+        // (clean_pre, early_tlast, miss_tlast, clean_post_tlast) BEFORE resetting.
+        tlast_seq.start(env.mst_agt.sqr);
+        env.sb.wait_all_done();
+        if (env.sb.checked_frames != 4)
+            `uvm_error("FAULT", $sformatf("Phase 1 expected 4 checked frames before reset, saw %0d",
+                                          env.sb.checked_frames))
+        if (env.mst_agt.drv.vif.total_err_tlast != 2)
+            `uvm_error("FAULT", $sformatf("Phase 1 expected 2 err_tlast pulses (early + missing), saw %0d",
+                                          env.mst_agt.drv.vif.total_err_tlast))
+
+        // Phase 2: Mid-frame synchronous reset abort with in-flight frame + 2 post-reset frames.
+        rst_seq.start(env.mst_agt.sqr);
         env.sb.wait_all_done();
         cfg.bp_mode = BP_NONE;
         #200ns;
+        if (env.sb.checked_frames != 6)
+            `uvm_error("FAULT", $sformatf("Expected 6 total checked frames (4 TLAST-phase + 2 post-reset), saw %0d",
+                                          env.sb.checked_frames))
         if (env.mst_agt.drv.vif.total_err_tlast != 2)
-            `uvm_error("FAULT", $sformatf("Expected 2 err_tlast pulses (early + missing), saw %0d",
+            `uvm_error("FAULT", $sformatf("Expected 2 total err_tlast pulses after reset recovery, saw %0d",
                                           env.mst_agt.drv.vif.total_err_tlast))
         phase.drop_objection(this);
         `uvm_info("PASS", "[PASS] UVM fft_fault_recovery_test PASSED", UVM_NONE)

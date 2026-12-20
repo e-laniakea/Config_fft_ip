@@ -110,6 +110,6 @@ Measured clock cycles from first input handshake (`s_axis_tvalid && s_axis_tread
 | Layer | Toolchain | Scope | Evidence |
 |---|---|---|---|
 | **Zero-License OSS Regression** | Icarus Verilog (`-g2005 -Wall`) + NumPy | 14 orthogonal configs (84 FFT/IFFT frames), `P=1,2,4,8`, `W_IN=8..24`, backpressure/bubbles/gaps, zero-pad checks, `TLAST` fault injection, mid-frame reset recovery | [`results/oss_sim_summary.txt`](../results/oss_sim_summary.txt) (14/14 PASS) |
-| **UVM 1.2 Full Matrix** | ModelSim SE-64 10.5 | 18 configs (372 frames), bidirectional SVA, 0-LSB bit-exact fixed-point ref + active SQNR/RMS gates, 5D + 3 cross functional coverage | [`results/v2_uvm_summary.txt`](../results/v2_uvm_summary.txt) (18/18 PASS, 100% cov) |
+| **UVM 1.2 Full Matrix** | ModelSim SE-64 10.5 | 18 configs (370 frames), bidirectional SVA, 0-LSB bit-exact fixed-point ref + active SQNR/RMS gates, two-phase TLAST/reset fault recovery, 5D + 3 cross functional coverage | [`results/v2_uvm_summary.txt`](../results/v2_uvm_summary.txt) (18/18 PASS, 100% cov) |
 | **3-Way Full Matrix** | Vivado 2022.2 + MATLAB R2025a + ModelSim | 8 orthogonal cases (29 variants), identical 5-frame vectors + 100 MHz OOC utilization/timing | [`results/full_matrix_benchmark.csv`](../results/full_matrix_benchmark.csv) |
 | **Routed P&R Signoff** | Vivado 2022.2 Place & Route | `xc7a35t` 200 MHz (`P=1 N=128`) & `xc7a200t` 150 MHz (`P=8 N=2048`), positive WNS/WHS & 0/0 Methodology warnings | [`results/v2_routed_pr_summary.csv`](../results/v2_routed_pr_summary.csv) |

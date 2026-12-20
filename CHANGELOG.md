@@ -2,6 +2,11 @@
 
 All notable changes to `Config_fft_ip` are documented in this file.
 
+## [v2.0.1] - 2026-12-20
+
+### Fixed
+- **UVM Fault-Recovery Coverage Leak (`fft_fault_recovery_test`)**: Split [`tb/seqs/fft_sequences.sv`](tb/seqs/fft_sequences.sv) into `fft_tlast_fault_seq` and `fft_rst_recovery_seq` and updated [`tb/tests/fft_tests.sv`](tb/tests/fft_tests.sv) so all 4 TLAST-fault-phase frames (`clean_pre`, `early_tlast`, `miss_tlast`, `clean_post_tlast`) fully drain and pass 0-LSB bit-exact + SQNR verification (`checked_frames == 4`, `total_err_tlast == 2`) before Phase 2 asserts mid-frame `aresetn = 0` with an in-flight frame and verifies 2 clean post-reset frames (`checked_frames == 6`, functional coverage `49.4% -> 61.3%`; full 18-config matrix `18/18 PASS, 370 frames`).
+
 ## [v2.0.0] - 2026-12-19
 
 Complete v2 lean architectural rebuild replacing v1 on both `main` and `v2-clean`.
